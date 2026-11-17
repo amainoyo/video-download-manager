@@ -1,0 +1,365 @@
+import { useMemo, useState } from 'react';
+import { useTasks } from '../hooks/useTasks';
+import { api, thumbUrl } from '../api';
+import { toast } from '../hooks/useToast';
+import {
+  PLATFORM_NAMES,
+  PLATFORM_COLORS,
+  formatBytes,
+  formatSpeed,
+  formatEta,
+  formatTime,
+} from '../lib/utils';
+import { StatusBadge } from '../components/StatusBadge';
+import { ProgressBar } from '../components/ProgressBar';
+import { Modal } from '../components/Modal';
+import type { DownloadTask, TaskStatus } from '../types';
+import clsx from 'clsx';
+
+const FILTERS: { value: 'all' | TaskStatus; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'downloading', label: '下载中' },
+  { value: 'waiting', label: '等待中' },
+  { value: 'paused', label: '已暂停' },
+  { value: 'failed', label: '失败' },
+];
+
+export function Downloads() {
+  const { tasks, refresh, remove, upsert } = useTasks();
+  const [filter, setFilter] = useState<'all' | TaskStatus>('all');
+  const [confirmRemove, setConfirmRemove] = useState<DownloadTask | null>(null);
+
+  const filtered = useMemo(() => {
+    if (filter === 'all') return tasks;
+    return tasks.filter((t) =>
+      filter === 'downloading'
+        ? t.status === 'downloading' || t.status === 'parsing'
+        : t.status === filter
+    );
+  }, [tasks, filter]);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: tasks.length };
+    for (const t of tasks) c[t.status] = (c[t.status] ?? 0) + 1;
+    return c;
+  }, [tasks]);
+
+  const handleAction = async (
+    fn: () => Promise<DownloadTask | { removed: true } | undefined>,
+    errorMsg: string,
+    successMsg?: string
+  ) => {
+    try {
+      const result = await fn();
+      if (successMsg) toast('success', successMsg);
+      if (result && 'id' in result) upsert(result);
+      refresh();
+    } catch (err: any) {
+      toast('error', err.message ?? errorMsg);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-end justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">下载任务</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            管理所有正在下载、等待、暂停与失败的任务
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {FILTERS.map((f) => (
+            <button
+              key={f.value}
+              onClick={() => setFilter(f.value)}
+              className={clsx(
+                'px-3 py-1.5 rounded-lg text-xs font-medium transition',
+                filter === f.value
+                  ? 'bg-brand-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              )}
+            >
+              {f.label}
+              <span className="ml-1.5 opacity-70">
+                {f.value === 'all'
+                  ? counts.all ?? 0
+                  : f.value === 'downloading'
+                  ? (counts.downloading ?? 0) + (counts.parsing ?? 0)
+                  : counts[f.value] ?? 0}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {filtered.length === 0 && (
+          <div className="card p-12 text-center">
+            <div className="text-5xl mb-3">📭</div>
+            <div className="font-medium">暂无任务</div>
+            <div className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              前往首页粘贴视频链接开始下载
+            </div>
+          </div>
+        )}
+        {filtered.map((t) => (
+          <TaskRow
+            key={t.id}
+            task={t}
+            onAction={handleAction}
+            onRemove={() => setConfirmRemove(t)}
+          />
+        ))}
+      </div>
+
+      <Modal
+        open={!!confirmRemove}
+        onClose={() => setConfirmRemove(null)}
+        title="删除任务"
+        footer={
+          <>
+            <button
+              className="btn-secondary"
+              onClick={() => setConfirmRemove(null)}
+            >
+              取消
+            </button>
+            <button
+              className="btn-danger"
+              onClick={async () => {
+                if (!confirmRemove) return;
+                try {
+                  await api.remove(confirmRemove.id);
+                  remove(confirmRemove.id);
+                  toast('success', '任务已删除');
+                } catch (err: any) {
+                  toast('error', err.message ?? '删除失败');
+                }
+                setConfirmRemove(null);
+              }}
+            >
+              仅删除任务
+            </button>
+            <button
+              className="btn-danger"
+              onClick={async () => {
+                if (!confirmRemove) return;
+                try {
+                  await api.remove(confirmRemove.id, true);
+                  remove(confirmRemove.id);
+                  toast('success', '任务和文件已删除');
+                } catch (err: any) {
+                  toast('error', err.message ?? '删除失败');
+                }
+                setConfirmRemove(null);
+              }}
+            >
+              删除任务和文件
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          请选择删除方式：
+        </p>
+        <ul className="mt-3 text-sm space-y-2 list-disc list-inside text-slate-700 dark:text-slate-300">
+          <li>
+            <strong>仅删除任务</strong>：仅从列表移除，保留本地文件。
+          </li>
+          <li>
+            <strong>删除任务和文件</strong>：同时删除已下载的视频文件。
+          </li>
+        </ul>
+      </Modal>
+    </div>
+  );
+}
+
+function TaskRow({
+  task,
+  onAction,
+  onRemove,
+}: {
+  task: DownloadTask;
+  onAction: (
+    fn: () => Promise<DownloadTask | { removed: true } | undefined>,
+    errorMsg: string,
+    successMsg?: string
+  ) => void;
+  onRemove: () => void;
+}) {
+  const isLive = task.status === 'downloading' || task.status === 'parsing';
+  return (
+    <div className="card p-4 sm:p-5 animate-fade-in">
+      <div className="flex gap-4">
+        <div className="w-32 sm:w-44 flex-shrink-0">
+          {task.thumbnail ? (
+            <img
+              src={thumbUrl(task.thumbnail)}
+              alt={task.title}
+              className="w-full aspect-video object-cover rounded-xl bg-slate-200 dark:bg-slate-800"
+              onError={(e) =>
+                ((e.target as HTMLImageElement).style.display = 'none')
+              }
+            />
+          ) : (
+            <div className="w-full aspect-video rounded-xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-3xl">
+              🎬
+            </div>
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="font-semibold text-base leading-snug truncate" title={task.title}>
+                {task.title}
+              </h3>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                <span
+                  className={clsx('badge text-white', PLATFORM_COLORS[task.platform])}
+                >
+                  {PLATFORM_NAMES[task.platform]}
+                </span>
+                <StatusBadge status={task.status} />
+                <span className="badge bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                  {task.quality.toUpperCase()}
+                </span>
+                <span className="badge bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                  {task.format.toUpperCase()}
+                </span>
+                {task.totalBytes > 0 && (
+                  <span className="badge bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    {formatBytes(task.totalBytes)}
+                  </span>
+                )}
+              </div>
+            </div>
+            <span className="text-xs text-slate-400 whitespace-nowrap">
+              {formatTime(task.createdAt)}
+            </span>
+          </div>
+
+          <div className="mt-3">
+            <ProgressBar
+              value={task.progress}
+              variant={
+                task.status === 'completed'
+                  ? 'success'
+                  : task.status === 'failed'
+                  ? 'warning'
+                  : 'brand'
+              }
+              showLabel
+            />
+          </div>
+
+          {isLive && (
+            <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-400">
+              <span>
+                <span className="text-slate-400">速度</span>{' '}
+                <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
+                  {formatSpeed(task.speed)}
+                </span>
+              </span>
+              <span>
+                <span className="text-slate-400">已下载</span>{' '}
+                <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
+                  {formatBytes(task.downloadedBytes)}
+                </span>
+              </span>
+              <span>
+                <span className="text-slate-400">剩余</span>{' '}
+                <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
+                  {formatEta(task.eta)}
+                </span>
+              </span>
+            </div>
+          )}
+
+          {task.status === 'failed' && task.errorMessage && (
+            <div className="mt-2 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 px-3 py-2 rounded-lg">
+              ⚠️ {task.errorMessage}
+            </div>
+          )}
+
+          {task.filePath && task.status === 'completed' && (
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 truncate" title={task.filePath}>
+              📁 {task.filePath}
+            </div>
+          )}
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            {task.status === 'downloading' || task.status === 'parsing' || task.status === 'waiting' ? (
+              <button
+                className="btn-secondary text-xs !py-1.5 !px-3"
+                onClick={() => onAction(() => api.pause(task.id), '暂停失败', '已暂停')}
+              >
+                ⏸️ 暂停
+              </button>
+            ) : null}
+            {(task.status === 'paused' || task.status === 'failed' || task.status === 'cancelled') && (
+              <button
+                className="btn-primary text-xs !py-1.5 !px-3"
+                onClick={() =>
+                  onAction(
+                    () =>
+                      task.status === 'failed' || task.status === 'cancelled'
+                        ? api.retry(task.id)
+                        : api.resume(task.id),
+                    '操作失败',
+                    '已加入队列'
+                  )
+                }
+              >
+                ▶️ {task.status === 'failed' || task.status === 'cancelled' ? '重试' : '继续'}
+              </button>
+            )}
+            {task.status !== 'completed' && (
+              <button
+                className="btn-ghost text-xs !py-1.5 !px-3"
+                onClick={() => onAction(() => api.cancel(task.id), '取消失败', '已取消')}
+              >
+                ❌ 取消
+              </button>
+            )}
+            {task.filePath && (
+              <>
+                <button
+                  className="btn-ghost text-xs !py-1.5 !px-3"
+                  onClick={async () => {
+                    try {
+                      const r = await api.openFolder(task.id);
+                      if (!r.opened) toast('info', `文件夹路径：${r.dir}`);
+                    } catch {
+                      toast('info', `文件夹路径：${task.filePath!.replace(/\\[^\\]*$/, '')}`);
+                    }
+                  }}
+                >
+                  📂 打开文件夹
+                </button>
+                <button
+                  className="btn-ghost text-xs !py-1.5 !px-3"
+                  onClick={() => {
+                    navigator.clipboard
+                      .writeText(task.filePath!)
+                      .then(() => toast('success', '路径已复制'))
+                      .catch(() => toast('info', task.filePath!));
+                  }}
+                >
+                  📋 复制路径
+                </button>
+              </>
+            )}
+            <button
+              className="btn-ghost text-xs !py-1.5 !px-3 ml-auto text-red-600 dark:text-red-400"
+              onClick={onRemove}
+            >
+              🗑 删除
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+node_modules
+.git
+.env
+*.log
+dist
+data
+downloads
+screenshots
+.vscode
+.idea
+test-e2e.ps1
+test-stress.ps1
+test-ui.cjs
+backend/data
+backend/downloads
+frontend/dist
