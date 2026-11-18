@@ -37,7 +37,7 @@ export function Layout() {
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
-        <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800">
+        <div className="px-6 h-14 flex items-center border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white font-bold">
               ▶
@@ -94,8 +94,8 @@ export function Layout() {
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 bg-white/80 dark:bg-slate-900/80 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center justify-between px-4 sm:px-6 h-14">
+        <header className="sticky top-0 z-20 h-14 bg-white/80 dark:bg-slate-900/80 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between px-4 sm:px-6 h-full">
             <button
               className="lg:hidden btn-ghost"
               onClick={() => setMobileMenuOpen(true)}
