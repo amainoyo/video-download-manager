@@ -59,7 +59,7 @@ export function Layout() {
                 clsx(
                   'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition',
                   isActive
-                    ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300'
+                    ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/25 dark:text-brand-200 dark:font-semibold dark:ring-1 dark:ring-inset dark:ring-brand-500/40'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                 )
               }
