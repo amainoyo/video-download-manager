@@ -131,6 +131,8 @@ docker compose up -d
 
 镜像内已包含 Node 20、yt-dlp、ffmpeg。数据与下载文件通过命名卷持久化。
 
+📖 **完整部署手册**（配置项全解 / 代理配置 / 反向代理 / 备份恢复 / FAQ）见 → **[DOCKER.md](DOCKER.md)**
+
 ---
 
 ## ⚙️ 环境变量
