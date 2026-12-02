@@ -105,11 +105,11 @@ export function Dashboard() {
           <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">
             总体成功率
           </div>
-          <div className="flex items-center gap-4">
+          <div>
             <div className="text-5xl font-bold bg-gradient-to-br from-emerald-500 to-emerald-700 bg-clip-text text-transparent">
               {stats.successRate}%
             </div>
-            <div className="flex-1">
+            <div className="mt-4">
               <ProgressBar
                 value={stats.successRate}
                 variant={stats.successRate >= 80 ? 'success' : stats.successRate >= 50 ? 'warning' : 'brand'}
