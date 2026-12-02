@@ -13,8 +13,11 @@ import {
 import { StatusBadge } from '../components/StatusBadge';
 import { ProgressBar } from '../components/ProgressBar';
 import { Modal } from '../components/Modal';
+import { Pagination } from '../components/Pagination';
 import type { DownloadTask, TaskStatus } from '../types';
 import clsx from 'clsx';
+
+const PAGE_SIZE = 10;
 
 const FILTERS: { value: 'all' | TaskStatus; label: string }[] = [
   { value: 'all', label: '全部' },
@@ -27,6 +30,7 @@ const FILTERS: { value: 'all' | TaskStatus; label: string }[] = [
 export function Downloads() {
   const { tasks, refresh, remove, upsert } = useTasks();
   const [filter, setFilter] = useState<'all' | TaskStatus>('all');
+  const [page, setPage] = useState(1);
   const [confirmRemove, setConfirmRemove] = useState<DownloadTask | null>(null);
 
   const filtered = useMemo(() => {
@@ -43,6 +47,10 @@ export function Downloads() {
     for (const t of tasks) c[t.status] = (c[t.status] ?? 0) + 1;
     return c;
   }, [tasks]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const cur = Math.min(page, pageCount);
+  const pageRows = filtered.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE);
 
   const handleAction = async (
     fn: () => Promise<DownloadTask | { removed: true } | undefined>,
@@ -72,7 +80,10 @@ export function Downloads() {
           {FILTERS.map((f) => (
             <button
               key={f.value}
-              onClick={() => setFilter(f.value)}
+              onClick={() => {
+                setFilter(f.value);
+                setPage(1);
+              }}
               className={clsx(
                 'px-3 py-1.5 rounded-lg text-xs font-medium transition',
                 filter === f.value
@@ -103,7 +114,7 @@ export function Downloads() {
             </div>
           </div>
         )}
-        {filtered.map((t) => (
+        {pageRows.map((t) => (
           <TaskRow
             key={t.id}
             task={t}
@@ -112,6 +123,17 @@ export function Downloads() {
           />
         ))}
       </div>
+
+      <Pagination
+        page={cur}
+        pageCount={pageCount}
+        total={filtered.length}
+        pageSize={PAGE_SIZE}
+        onChange={(p) => {
+          setPage(p);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
 
       <Modal
         open={!!confirmRemove}

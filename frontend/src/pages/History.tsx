@@ -9,8 +9,11 @@ import {
 } from '../lib/utils';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
+import { Pagination } from '../components/Pagination';
 import type { DownloadTask, Platform, TaskStatus } from '../types';
 import clsx from 'clsx';
+
+const PAGE_SIZE = 10;
 
 const STATUS_OPTIONS: { value: '' | TaskStatus; label: string }[] = [
   { value: '', label: '全部状态' },
@@ -35,6 +38,7 @@ export function History() {
   const [status, setStatus] = useState<'' | TaskStatus>('');
   const [platform, setPlatform] = useState<'' | Platform>('');
   const [sortBy, setSortBy] = useState<SortKey>('created');
+  const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<DownloadTask | null>(null);
 
   const refresh = async () => {
@@ -72,6 +76,10 @@ export function History() {
     });
   }, [items, status, platform, search, sortBy]);
 
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const cur = Math.min(page, pageCount);
+  const pageRows = filtered.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE);
+
   const handleRemove = async (task: DownloadTask, deleteFile = false) => {
     try {
       await api.remove(task.id, deleteFile);
@@ -97,7 +105,10 @@ export function History() {
           <label className="label">搜索</label>
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="按标题或 URL 搜索..."
             className="input"
           />
@@ -107,7 +118,10 @@ export function History() {
           <select
             className="input"
             value={platform}
-            onChange={(e) => setPlatform(e.target.value as '' | Platform)}
+            onChange={(e) => {
+              setPlatform(e.target.value as '' | Platform);
+              setPage(1);
+            }}
           >
             {PLATFORM_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -121,7 +135,10 @@ export function History() {
           <select
             className="input"
             value={status}
-            onChange={(e) => setStatus(e.target.value as '' | TaskStatus)}
+            onChange={(e) => {
+              setStatus(e.target.value as '' | TaskStatus);
+              setPage(1);
+            }}
           >
             {STATUS_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -139,7 +156,10 @@ export function History() {
                 ? 'bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300'
                 : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             )}
-            onClick={() => setSortBy('created')}
+            onClick={() => {
+              setSortBy('created');
+              setPage(1);
+            }}
           >
             按创建时间
           </button>
@@ -150,7 +170,10 @@ export function History() {
                 ? 'bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300'
                 : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             )}
-            onClick={() => setSortBy('completed')}
+            onClick={() => {
+              setSortBy('completed');
+              setPage(1);
+            }}
           >
             按完成时间
           </button>
@@ -187,7 +210,7 @@ export function History() {
                   </td>
                 </tr>
               )}
-              {filtered.map((t) => (
+              {pageRows.map((t) => (
                 <tr key={t.id} className="table-row">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
@@ -247,7 +270,7 @@ export function History() {
         </div>
         {/* Mobile cards */}
         <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-          {filtered.map((t) => (
+          {pageRows.map((t) => (
             <div key={t.id} className="p-3 flex gap-3">
               {t.thumbnail ? (
                 <img
@@ -285,6 +308,17 @@ export function History() {
           )}
         </div>
       </div>
+
+      <Pagination
+        page={cur}
+        pageCount={pageCount}
+        total={filtered.length}
+        pageSize={PAGE_SIZE}
+        onChange={(p) => {
+          setPage(p);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
 
       <Modal
         open={!!confirm}
