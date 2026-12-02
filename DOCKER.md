@@ -1,7 +1,7 @@
 # 🐳 Docker 部署指南
 
 > 在线视频下载管理器 —— Docker / Docker Compose 部署手册
-> 适用版本：v1.1.0+ ｜ 镜像基座：`node:20-alpine`（内置 yt-dlp + ffmpeg）
+> 适用版本：v1.2.0+ ｜ 镜像基座：`node:20-alpine`（内置 yt-dlp + ffmpeg）
 
 ---
 
@@ -63,7 +63,7 @@ docker compose ps
 
 ```bash
 # 构建镜像
-docker build -t video-download-manager:v1.1.0 .
+docker build -t video-download-manager:v1.2.0 .
 
 # 运行（数据落到当前目录的 ./vdm-data 与 ./vdm-downloads，方便备份）
 docker run -d \
@@ -73,7 +73,7 @@ docker run -d \
   -v "$PWD/vdm-downloads:/app/backend/downloads" \
   -e TZ=Asia/Shanghai \
   --restart unless-stopped \
-  video-download-manager:v1.1.0
+  video-download-manager:v1.2.0
 
 # 查看日志
 docker logs -f video-download-manager
@@ -382,4 +382,4 @@ docker volume ls                                     # 数据卷列表
 
 ---
 
-*文档版本：2026-11 ｜ 对应应用 v1.1.0 ｜ 有问题欢迎提 issue*
+*文档版本：2026-12 ｜ 对应应用 v1.2.0 ｜ 有问题欢迎提 issue*

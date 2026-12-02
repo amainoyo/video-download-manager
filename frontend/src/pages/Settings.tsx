@@ -290,7 +290,7 @@ export function Settings() {
       {/* System */}
       <Section title="系统" icon="⚙️">
         <Row label="当前版本">
-          <span className="text-sm font-mono">v1.1.0</span>
+          <span className="text-sm font-mono">v1.2.0</span>
         </Row>
         <Row label="数据库状态">
           <SystemBadge ok label="已连接 (SQLite via sql.js)" />

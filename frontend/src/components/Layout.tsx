@@ -44,7 +44,7 @@ export function Layout() {
             </div>
             <div>
               <div className="font-semibold text-sm">视频下载管理器</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">v1.1.0</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">v1.2.0</div>
             </div>
           </div>
         </div>
