@@ -126,7 +126,7 @@ export function Dashboard() {
         <div className="card p-5 lg:col-span-2">
           <div className="flex items-center justify-between mb-3">
             <div className="text-sm font-medium text-slate-700 dark:text-slate-300">
-              最近 14 天下载趋势
+              最近 1 个月下载趋势
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
               总计 {stats.dailyDownloads.reduce((a, b) => a + b.count, 0)} 个任务
@@ -138,7 +138,7 @@ export function Dashboard() {
               return (
                 <div
                   key={d.date}
-                  className="flex-1 flex flex-col items-center justify-end group relative"
+                  className="flex-1 h-full flex flex-col items-center justify-end group relative"
                 >
                   <div
                     className={clsx(
