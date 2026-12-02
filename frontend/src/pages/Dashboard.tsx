@@ -150,7 +150,7 @@ export function Dashboard() {
                     style={{ height: `${h}%` }}
                   />
                   <div className="absolute -top-7 px-1.5 py-0.5 rounded text-[10px] bg-slate-900 dark:bg-slate-700 text-white opacity-0 group-hover:opacity-100 transition pointer-events-none whitespace-nowrap">
-                    {d.count} · {formatBytes(d.bytes)}
+                    {d.date.slice(5)} · {d.count} · {formatBytes(d.bytes)}
                   </div>
                 </div>
               );
