@@ -156,9 +156,17 @@ export function Dashboard() {
               );
             })}
           </div>
-          <div className="flex justify-between mt-1.5 text-[10px] text-slate-400">
-            <span>{stats.dailyDownloads[0]?.date.slice(5)}</span>
-            <span>{stats.dailyDownloads[stats.dailyDownloads.length - 1]?.date.slice(5)}</span>
+          <div className="flex gap-1.5 mt-1.5 text-[10px] text-slate-400">
+            {stats.dailyDownloads.map((d, i) => (
+              <div
+                key={d.date}
+                className="flex-1 text-center whitespace-nowrap"
+              >
+                {i % 5 === 0 || i === stats.dailyDownloads.length - 1
+                  ? d.date.slice(5)
+                  : ''}
+              </div>
+            ))}
           </div>
         </div>
       </div>
