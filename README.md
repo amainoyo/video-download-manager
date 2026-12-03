@@ -2,6 +2,8 @@
 
 一个功能完整、界面现代的在线视频下载管理 Web 应用。支持 YouTube / Bilibili / Vimeo / X / TikTok / Instagram 等公开视频平台，提供可视化的任务队列、并发控制、实时进度、断点恢复、Dashboard 统计与设置中心。
 
+> **当前版本：v1.2.0**（[版本历史](#-版本历史)）
+
 > ⚠️ **合规声明**：本项目仅处理用户拥有下载权限或已获授权的**公开**视频资源。不会绕过 DRM、付费墙、登录限制或任何平台安全机制。对无法下载的内容会返回清晰的错误提示。
 
 ---
@@ -12,7 +14,8 @@
 - 📋 **可视化队列**：实时任务列表，按状态筛选，进度/速度/剩余时间一目了然
 - ⚡ **并发控制**：默认 3 个并发任务，支持 1/2/3/5/10 切换
 - 🔁 **任务恢复**：服务重启 / 浏览器刷新后自动恢复 `Waiting` / `Paused` 任务
-- 📊 **数据 Dashboard**：今日统计、累计下载量、各平台分布、14 天趋势图
+- 📊 **数据 Dashboard**：今日统计、累计下载量、各平台分布、最近 30 天下载趋势图（悬停显示日期/数量/体积）
+- 📄 **列表分页**：下载任务与历史记录每页 10 条，筛选自动回首页
 - 🕘 **下载历史**：按标题/URL/平台/状态检索与清理
 - 🌗 **主题切换**：Light / Dark / 跟随系统
 - 📱 **响应式**：桌面、平板、手机三档自适应布局
@@ -54,7 +57,7 @@ video-download-manager/
 │   │   ├── App.tsx
 │   │   ├── main.tsx
 │   │   ├── api.ts          # 后端 API 客户端 + SSE 订阅
-│   │   ├── components/     # Layout / StatusBadge / ProgressBar / Modal / Toast
+│   │   ├── components/     # Layout / StatusBadge / ProgressBar / Modal / Toast / Pagination
 │   │   ├── pages/          # Home / Downloads / History / Dashboard / Settings
 │   │   ├── hooks/          # useTasks / useSettings / useTheme / useToast
 │   │   ├── lib/utils.ts    # 平台名称/颜色、字节/时长/速度格式化
@@ -62,10 +65,12 @@ video-download-manager/
 │   ├── public/favicon.svg
 │   ├── index.html
 │   └── package.json
-├── screenshots/            # 自动化测试截图（运行后生成）
+├── screenshots/            # 测试截图输出目录（本地生成，不入库）
+├── test-ui.cjs             # UI 端到端测试（Playwright）
 ├── Dockerfile              # 多阶段构建（前端 + 后端 + yt-dlp + ffmpeg）
 ├── docker-compose.yml
 ├── docker-entrypoint.sh
+├── DOCKER.md               # Docker 部署完整手册
 ├── .dockerignore
 └── README.md
 ```
@@ -348,7 +353,7 @@ GET /api/events       # Server-Sent Events
 
 仓库自带三套自动化测试：
 
-### 1. 后端 API 测试（24 个用例）
+### 1. 后端 API 测试（28 个用例）
 
 ```bash
 cd backend
@@ -356,7 +361,9 @@ npx tsx src/index.ts &     # 启动后端
 powershell -ExecutionPolicy Bypass -File test-e2e.ps1
 ```
 
-覆盖：健康检查、平台识别、URL 解析、任务创建/列表/筛选、暂停/恢复/取消/重试/删除、Dashboard、设置读写、JSON 容错等。
+覆盖：健康检查、平台识别、URL 解析、任务创建/列表/筛选、暂停/恢复/取消/重试/删除、Dashboard、设置读写、代理配置校验、缩略图代理安全校验、yt-dlp 版本接口、重复任务拒绝等。
+
+> ⚠️ 需配合模拟模式后端运行（`SIMULATE_PARSE=1 SIMULATE_DOWNLOADS=1`），否则测试用的假 URL 会真实访问视频平台导致失败。
 
 ### 2. 压力测试（20 个并发任务）
 
@@ -405,6 +412,31 @@ A: 不会。所有任务都先入库再启动；服务重启时 `recoverOnStartu
 
 **Q: 如何只清空历史而不删文件？**
 A: 历史页或下载任务页 → 「删除任务」 → 「仅删除记录/任务」。
+
+---
+
+## 📜 版本历史
+
+### v1.2.0（2026-12）
+
+- 📄 下载任务 / 下载历史列表分页，每页 10 条，筛选切换自动回到第一页
+- 📊 Dashboard 趋势图窗口 14 天 → **30 天**；横轴每 5 天一个日期刻度；悬停气泡显示「月日 · 任务数 · 体积」
+- 🐛 修复趋势图柱子因百分比高度无法解析而不显示的既有 bug
+- 📐 总体成功率卡片改为数字与进度条分行布局
+- 🧭 侧边栏固定不随内容滚动；两侧标题栏高度对齐；深色主题激活项高亮增强
+- 📖 新增 **[DOCKER.md](DOCKER.md)** Docker 部署完整手册
+
+### v1.1.0（2026-11）
+
+- 🌐 网络代理配置（设置页保存，解析与下载同时生效；容器部署见 DOCKER.md 代理章节）
+- 🖼️ 缩略图后端代理 + 磁盘缓存（域名白名单 / 魔数校验 / SSRF 防护），弱网环境也能看到封面
+- ⬆️ 下载引擎一键检查 / 升级 yt-dlp（`-U` 不支持时自动回退 pip；有活跃任务时拒绝）
+- 🗂️ 默认保存目录支持系统原生文件夹选择框（Windows / macOS / Linux）
+- 🛡️ 代码审计 22 项修复：重复任务 409、磁盘空间预检、SSE 心跳、生产错误脱敏、鉴权令牌等
+
+### v1.0.0（2026-11）
+
+- 初始版本：多平台解析、下载队列（并发/暂停/续传/恢复）、历史、Dashboard、设置中心、Docker 化
 
 ---
 
