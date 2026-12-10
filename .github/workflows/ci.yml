@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+jobs:
+  build-and-e2e:
+    name: Build & E2E (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies (all workspaces)
+        run: npm run install:all
+
+      - name: Build backend + frontend
+        # Root "build" script aggregates the workspaces:
+        #   npm run build --workspace=backend && npm run build --workspace=frontend
+        run: npm run build
+
+      - name: Start backend (simulated mode)
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          SIMULATE_PARSE=1 SIMULATE_DOWNLOADS=1 NODE_ENV=production PORT=4000 \
+            nohup node dist/index.js > /tmp/backend.log 2>&1 &
+          echo "backend launched (pid $!)"
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4000/health > /dev/null 2>&1; then
+              echo "backend is healthy after ${i}s"
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" != "1" ]; then
+            echo "::error::backend did not become healthy within 30s"
+            echo "----- /tmp/backend.log -----"
+            cat /tmp/backend.log
+            exit 1
+          fi
+
+      - name: Run E2E tests (backend/test-e2e.ps1)
+        # NOTE / KNOWN RISK: backend/test-e2e.ps1 invokes the Windows executable
+        # name "curl.exe" explicitly (see the Call-Api helper). On ubuntu-latest the
+        # image ships "curl" but NOT "curl.exe", and pwsh (PowerShell Core) does NOT
+        # perform Windows-style PATHEXT/.exe resolution on Linux, so "curl.exe" is
+        # not resolvable and the curl-backed assertions are expected to FAIL on Linux.
+        # The step is intentionally kept (and the test script is NOT modified) per the
+        # task spec; the health-check test in the script uses Invoke-WebRequest, which
+        # is cross-platform, but the bulk of API assertions go through curl.exe.
+        # Also unverified here: whether the "/system/yt-dlp" and platform "detect"
+        # endpoints behave identically under SIMULATE_PARSE=1 on Linux.
+        run: pwsh -ExecutionPolicy Bypass -File backend/test-e2e.ps1
+
+      - name: Upload backend log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-log-node-${{ matrix.node }}
+          path: /tmp/backend.log
+          if-no-files-found: warn
