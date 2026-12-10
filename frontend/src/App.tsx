@@ -1,5 +1,6 @@
 import { Routes, Route } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { useNotify } from './hooks/useNotify';
 import { Home } from './pages/Home';
 import { Downloads } from './pages/Downloads';
 import { History } from './pages/History';
@@ -7,6 +8,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Settings } from './pages/Settings';
 
 export default function App() {
+  useNotify(); // global desktop notifications (opt-in in Settings)
   return (
     <Routes>
       <Route element={<Layout />}>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSettings } from '../hooks/useSettings';
 import { useTheme } from '../hooks/useTheme';
+import { isDesktopNotifyOn as isDesktopOn, setDesktopNotify } from '../hooks/useNotify';
 import { api } from '../api';
 import { toast } from '../hooks/useToast';
 import { formatBytes } from '../lib/utils';
@@ -238,6 +239,42 @@ export function Settings() {
         <p className="text-xs text-slate-500 dark:text-slate-400 px-5 pb-4 -mt-2">
           支持 http:// · https:// · socks4:// · socks5:// 等协议，保存后对解析与下载同时生效。
         </p>
+      </Section>
+
+      {/* Notifications */}
+      <Section title="通知设置" icon="🔔">
+        <Row label="桌面通知" hint="任务完成/失败时显示浏览器系统通知（需浏览器授权）">
+          <button
+            className={isDesktopOn() ? 'btn-primary text-sm' : 'btn-secondary text-sm'}
+            onClick={async () => {
+              if (isDesktopOn()) {
+                const okv = await setDesktopNotify(false);
+                setDraft({ ...draft, notifyDesktop: '' });
+                toast('info', '已关闭桌面通知');
+                void okv;
+              } else {
+                const okv = await setDesktopNotify(true);
+                if (okv) {
+                  setDraft({ ...draft, notifyDesktop: 'on' });
+                  toast('success', '已开启桌面通知（保存设置后其他设备也生效）');
+                } else {
+                  toast('error', '通知权限被拒绝，请在浏览器设置中允许');
+                }
+              }
+            }}
+          >
+            {isDesktopOn() ? '🔔 已开启，点击关闭' : '🔕 点击开启'}
+          </button>
+        </Row>
+        <Row label="Webhook 通知" hint="任务完成/失败时向该 URL POST JSON（兼容 ntfy.sh 等）">
+          <input
+            type="text"
+            placeholder="https://ntfy.sh/your-topic"
+            className="input max-w-md"
+            value={draft.notifyWebhook ?? ''}
+            onChange={(e) => setDraft({ ...draft, notifyWebhook: e.target.value })}
+          />
+        </Row>
       </Section>
 
       {/* Appearance */}

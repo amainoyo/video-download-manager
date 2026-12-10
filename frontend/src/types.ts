@@ -98,6 +98,8 @@ export interface Settings {
   retryAttempts: number;
   theme: 'light' | 'dark' | 'system';
   proxyUrl: string;
+  notifyWebhook: string;
+  notifyDesktop: 'on' | '';
 }
 
 export interface SystemInfo {

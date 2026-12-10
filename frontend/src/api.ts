@@ -133,7 +133,7 @@ export const api = {
   updateSettings: (patch: Partial<Settings>) =>
     request<Settings>('PUT', '/settings', patch),
 
-  getDashboard: () => request<DashboardStats>('GET', '/dashboard'),
+  getDashboard: (days = 30) => request<DashboardStats>('GET', `/dashboard?days=${days}`),
   getSystem: () => request<SystemInfo>('GET', '/system'),
 
   getYtdlpVersion: () =>

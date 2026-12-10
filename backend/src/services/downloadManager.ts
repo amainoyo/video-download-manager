@@ -478,6 +478,7 @@ export class DownloadManager extends EventEmitter {
             completedAt: Date.now(),
             filePath: foundFile ?? updated.filePath,
           });
+          this.fireWebhook('completed', updated);
         } else {
           // Detect disk-full failures reported by yt-dlp for a specific error code
           const tail = active.lastStderr ?? '';
@@ -595,6 +596,7 @@ export class DownloadManager extends EventEmitter {
             completedAt: Date.now(),
             filePath,
           });
+          this.fireWebhook('completed', updated);
         } catch (err: any) {
           this.failTask(task.id, 'FILE_WRITE_FAILED', `无法写入文件: ${err.message}`);
         }
@@ -727,8 +729,46 @@ export class DownloadManager extends EventEmitter {
     } else {
       updateTask(taskId, { status: 'failed', errorCode: code, errorMessage: message });
       this.emit('task:update', getTask(taskId)!);
+      const t = getTask(taskId);
+      if (t) this.fireWebhook('failed', t, message);
     }
     this.schedule();
+  }
+
+  /**
+   * Fire-and-forget webhook POST on task completion/failure (ntfy.sh,
+   * ServerChan-style endpoints...). 5s timeout, never throws.
+   */
+  private fireWebhook(event: 'completed' | 'failed', task: DownloadTask, message?: string): void {
+    const url = (getSetting('notifyWebhook') || '').trim();
+    if (!url || !/^https?:\/\//i.test(url)) return;
+    const label = event === 'completed' ? '✅ 下载完成' : '❌ 下载失败';
+    const body = JSON.stringify({
+      event: `task.${event}`,
+      title: task.title,
+      platform: task.platform,
+      url: task.url,
+      message: message ?? label,
+    });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    timer.unref?.();
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // ntfy.sh convention: title/emoji in headers
+        'X-Title': `${label}：${task.title}`,
+      },
+      body,
+      signal: ctrl.signal,
+    })
+      .then((r) => {
+        if (!r.ok) console.log(`[webhook] ${event} notify got HTTP ${r.status}`);
+      })
+      .catch(() => {
+        /* notify is best-effort */
+      });
   }
 }
 

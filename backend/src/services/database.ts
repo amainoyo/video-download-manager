@@ -90,6 +90,8 @@ export async function initDatabase(dbPath: string): Promise<Database> {
     theme: 'system',
     // PROXY_URL env can seed the initial proxy; users then edit it in Settings
     proxyUrl: process.env.PROXY_URL ?? '',
+    notifyWebhook: process.env.NOTIFY_WEBHOOK ?? '',
+    notifyDesktop: '',
   };
 
   for (const [k, v] of Object.entries(defaults)) {
@@ -396,6 +398,8 @@ export function getAllSettings(): Settings {
     maxDownloadSpeed: getSetting('maxDownloadSpeed'),
     requestTimeout: getSetting('requestTimeout'),
     retryAttempts: getSetting('retryAttempts'),
+    notifyWebhook: getSetting('notifyWebhook'),
+    notifyDesktop: getSetting('notifyDesktop'),
     theme: getSetting('theme'),
     proxyUrl: getSetting('proxyUrl'),
   };

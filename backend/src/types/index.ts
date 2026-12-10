@@ -100,6 +100,10 @@ export interface Settings {
   theme: 'light' | 'dark' | 'system';
   /** Network proxy for yt-dlp (http/https/socks4/socks5 URLs); empty = no proxy */
   proxyUrl: string;
+  /** Webhook URL POSTed on task completed/failed (ntfy.sh etc.); empty = off */
+  notifyWebhook: string;
+  /** 'on' enables desktop notifications in supported browsers */
+  notifyDesktop: 'on' | '';
 }
 
 export interface ApiResponse<T = unknown> {

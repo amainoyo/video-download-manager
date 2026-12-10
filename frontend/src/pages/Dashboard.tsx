@@ -43,10 +43,11 @@ function StatCard({
 export function Dashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [days, setDays] = useState(30);
 
   const refresh = async () => {
     try {
-      const data = await api.getDashboard();
+      const data = await api.getDashboard(days);
       setStats(data);
     } finally {
       setLoading(false);
@@ -57,7 +58,8 @@ export function Dashboard() {
     refresh();
     const id = setInterval(refresh, 5000);
     return () => clearInterval(id);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days]);
 
   if (!stats) {
     return (
@@ -74,6 +76,7 @@ export function Dashboard() {
   );
 
   const maxDaily = Math.max(1, ...stats.dailyDownloads.map((d) => d.count));
+  const tickStep = days <= 7 ? 1 : days <= 31 ? 5 : 10;
 
   return (
     <div className="space-y-6">
@@ -125,8 +128,26 @@ export function Dashboard() {
         {/* Daily chart */}
         <div className="card p-5 lg:col-span-2">
           <div className="flex items-center justify-between mb-3">
-            <div className="text-sm font-medium text-slate-700 dark:text-slate-300">
-              最近 30 天下载趋势
+            <div className="flex items-center gap-2">
+              <div className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                最近 {days} 天下载趋势
+              </div>
+              <div className="flex gap-1">
+                {[7, 30, 90].map((n) => (
+                  <button
+                    key={n}
+                    className={clsx(
+                      'px-2 py-0.5 rounded text-[11px]',
+                      days === n
+                        ? 'bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300'
+                        : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    )}
+                    onClick={() => setDays(n)}
+                  >
+                    {n}天
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
               总计 {stats.dailyDownloads.reduce((a, b) => a + b.count, 0)} 个任务
@@ -162,7 +183,7 @@ export function Dashboard() {
                 key={d.date}
                 className="flex-1 text-center whitespace-nowrap"
               >
-                {i % 5 === 0 || i === stats.dailyDownloads.length - 1
+                {i % tickStep === 0 || i === stats.dailyDownloads.length - 1
                   ? d.date.slice(5)
                   : ''}
               </div>

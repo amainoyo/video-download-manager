@@ -30,7 +30,8 @@ function querySum(sql: string, params: (string | number)[] = []): number {
   return 0;
 }
 
-export function getDashboardStats(): DashboardStats {
+export function getDashboardStats(days = 30): DashboardStats {
+  const span = Math.min(365, Math.max(7, Math.round(days)));
   const todayStart = startOfToday();
 
   const todayTasks = queryCount(`SELECT COUNT(*) AS c FROM tasks WHERE created_at >= ?`, [todayStart]);
@@ -82,8 +83,8 @@ export function getDashboardStats(): DashboardStats {
   // Recent tasks
   const recentTasks = listTasks({ limit: 8, orderBy: 'created_at', order: 'DESC' });
 
-  // Daily downloads (last 30 days) — bucket by LOCAL date so today shows up.
-  const since = Date.now() - 30 * 86400 * 1000;
+  // Daily downloads (last N days) — bucket by LOCAL date so today shows up.
+  const since = Date.now() - span * 86400 * 1000;
   const localOffsetSec = -new Date().getTimezoneOffset() * 60;
   const localMod = (localOffsetSec >= 0 ? '+' : '-') +
     String(Math.floor(Math.abs(localOffsetSec) / 3600)).padStart(2, '0') + ':' +
@@ -115,7 +116,7 @@ export function getDashboardStats(): DashboardStats {
   }
 
   const dailyDownloads: DailyDownload[] = [];
-  for (let i = 29; i >= 0; i--) {
+  for (let i = span - 1; i >= 0; i--) {
     const d = new Date();
     d.setHours(12, 0, 0, 0); // avoid DST/rounding edge cases
     d.setDate(d.getDate() - i);

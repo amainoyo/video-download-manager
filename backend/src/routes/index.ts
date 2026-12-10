@@ -323,6 +323,19 @@ apiRouter.put('/settings', (req: Request, res: Response) => {
     if (n === null) return fail(res, 'INVALID_INPUT', 'retryAttempts 必须是 0-20 的整数');
     updates.retryAttempts = n;
   }
+  if ('notifyWebhook' in body) {
+    const wh = String(body.notifyWebhook ?? '').trim();
+    if (wh && !/^https?:\/\/.+/i.test(wh)) {
+      return fail(res, 'INVALID_INPUT', 'notifyWebhook 必须是 http(s) URL 或留空');
+    }
+    updates.notifyWebhook = wh;
+  }
+  if ('notifyDesktop' in body) {
+    if (body.notifyDesktop !== 'on' && body.notifyDesktop !== '') {
+      return fail(res, 'INVALID_INPUT', 'notifyDesktop 必须是 "on" 或空字符串');
+    }
+    updates.notifyDesktop = body.notifyDesktop;
+  }
   if ('theme' in body) {
     if (!THEME_VALUES.includes(body.theme)) {
       return fail(res, 'INVALID_INPUT', 'theme 必须是 light/dark/system');
@@ -367,8 +380,9 @@ apiRouter.put('/settings', (req: Request, res: Response) => {
 
 // --- Dashboard ---
 
-apiRouter.get('/dashboard', (_req: Request, res: Response) => {
-  ok(res, getDashboardStats());
+apiRouter.get('/dashboard', (req: Request, res: Response) => {
+  const days = Number(req.query.days);
+  ok(res, getDashboardStats(Number.isFinite(days) ? days : 30));
 });
 
 // --- System info ---
