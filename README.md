@@ -2,7 +2,7 @@
 
 一个功能完整、界面现代的在线视频下载管理 Web 应用。支持 YouTube / Bilibili / Vimeo / X / TikTok / Instagram 等公开视频平台，提供可视化的任务队列、并发控制、实时进度、断点恢复、Dashboard 统计与设置中心。
 
-> **当前版本：v1.2.0**（[版本历史](#-版本历史)）
+> **当前版本：v1.3.0**（[版本历史](#-版本历史)）
 
 > ⚠️ **合规声明**：本项目仅处理用户拥有下载权限或已获授权的**公开**视频资源。不会绕过 DRM、付费墙、登录限制或任何平台安全机制。对无法下载的内容会返回清晰的错误提示。
 
@@ -21,6 +21,16 @@
 - 📱 **响应式**：桌面、平板、手机三档自适应布局
 - 🐳 **Docker 部署**：一键 `docker compose up -d` 上线
 - 🛡️ **稳健错误处理**：URL 不合法、网络中断、磁盘空间不足、平台不支持等场景都有明确错误码与提示
+- 🔁 **失败自动重试**：可重试错误指数退避自动重试（`MAX_AUTO_RETRIES`，默认 2 次），不可重试错误（磁盘满等）直接失败
+- 🔔 **任务通知**：桌面浏览器通知（Notification API）+ Webhook（ntfy 约定，`X-Title` 头）推送完成/失败事件
+- 📃 **歌单批量导入**：歌单/合集一键平铺解析，多选后批量入队（重复自动跳过）
+- 🎵 **音频提取**：质量选 `audio` 时自动 `-x` 提取 mp3/m4a（ffmpeg）
+- 🏷️ **自定义文件名模板**：yt-dlp 输出模板可配置（默认 `%(title)s [%(id)s].%(ext)s`）
+- 📤 **历史导出**：按当前筛选导出 CSV / JSON
+- 🧹 **批量清理**：一键清除全部已完成 / 失败任务，历史记录批量删除（可选连带删除文件）
+- 📴 **PWA**：可安装、离线应用壳（Service Worker 预缓存）
+- 🌐 **中英双语**：界面即时切换，偏好持久化
+- 🧩 **CI**：GitHub Actions 矩阵（Node 20/22）自动跑全量后端接口测试
 
 ---
 
@@ -258,7 +268,10 @@ POST /api/detect
 ### 任务
 
 ```http
-GET    /api/tasks                 # 列表，支持 ?status=&platform=&search=&limit=&offset=
+GET    /api/tasks                 # 列表，支持 ?status=&platform=&search=&limit=&offset=&orderBy=
+POST   /api/tasks/bulk-delete     # 批量删除 { ids?:string[], status?:TaskStatus, deleteFile?:boolean }
+GET    /api/tasks/export?format=csv|json   # 按筛选条件导出（返回裸 CSV/JSON）
+POST   /api/playlist              # 歌单平铺解析（≤500 条）→ { title, count, entries:[{id,url,title,duration}] }
 GET    /api/tasks/:id             # 详情
 POST   /api/tasks                 # 新建（自动解析并入库）
 POST   /api/tasks/:id/open-folder # 打开文件所在目录（跨平台）
@@ -296,7 +309,7 @@ POST   /api/tasks/:id/retry
   status: "waiting" | "parsing" | "downloading" | "paused"
         | "completed" | "failed" | "cancelled",
   progress, speed, downloadedBytes, totalBytes, eta,
-  filePath, errorMessage, errorCode,
+  filePath, errorMessage, errorCode, retryCount,
   createdAt, updatedAt, startedAt, completedAt
 }
 ```
@@ -317,14 +330,17 @@ PUT /api/settings       # 部分更新
   "maxDownloadSpeed": 0,
   "requestTimeout": 30000,
   "retryAttempts": 3,
-  "theme": "system"
+  "theme": "system",
+  "filenameTemplate": "%(title)s [%(id)s].%(ext)s",
+  "notifyWebhook": "",          // 如 https://ntfy.sh/your-topic
+  "notifyDesktop": ""           // "on" = 开启桌面通知
 }
 ```
 
 ### Dashboard
 
 ```http
-GET /api/dashboard
+GET /api/dashboard?days=30     # days 支持 7..365，趋势图窗口随之变化
 ```
 
 返回 `todayTasks / todayCompleted / todayDownloading / todayFailed / totalDownloaded / totalTasks / successRate / platformCounts / recentTasks / dailyDownloads` 等。
@@ -333,6 +349,7 @@ GET /api/dashboard
 
 ```http
 GET /api/system       # 平台、CPU、内存、磁盘等
+GET /health/detail    # 深度健康检查：yt-dlp 版本、磁盘余量、数据库、运行时长（30s 缓存）
 ```
 
 ### 实时事件
@@ -353,7 +370,7 @@ GET /api/events       # Server-Sent Events
 
 仓库自带三套自动化测试：
 
-### 1. 后端 API 测试（28 个用例）
+### 1. 后端 API 测试（32 个用例）
 
 ```bash
 cd backend
@@ -361,7 +378,9 @@ npx tsx src/index.ts &     # 启动后端
 powershell -ExecutionPolicy Bypass -File test-e2e.ps1
 ```
 
-覆盖：健康检查、平台识别、URL 解析、任务创建/列表/筛选、暂停/恢复/取消/重试/删除、Dashboard、设置读写、代理配置校验、缩略图代理安全校验、yt-dlp 版本接口、重复任务拒绝等。
+覆盖：健康检查、平台识别、URL 解析、任务创建/列表/筛选、暂停/恢复/取消/重试/删除、Dashboard、设置读写、代理配置校验、缩略图代理安全校验、yt-dlp 版本接口、重复任务拒绝、批量删除、历史导出（CSV/JSON）、歌单解析、文件名模板校验等。
+
+> 同一套用例也在 **GitHub Actions** 中自动运行（`.github/workflows/ci.yml`，Node 20 / 22 矩阵）。
 
 > ⚠️ 需配合模拟模式后端运行（`SIMULATE_PARSE=1 SIMULATE_DOWNLOADS=1`），否则测试用的假 URL 会真实访问视频平台导致失败。
 
@@ -416,6 +435,20 @@ A: 历史页或下载任务页 → 「删除任务」 → 「仅删除记录/任
 ---
 
 ## 📜 版本历史
+
+### v1.3.0（2026-12）
+
+- 🔁 下载失败自动重试（指数退避，`MAX_AUTO_RETRIES` 默认 2；不可重试错误码直接失败；任务卡片显示重试徽标）
+- 🔔 桌面通知 + Webhook（ntfy 约定）任务完成/失败推送
+- 📃 歌单/合集批量导入：平铺解析 → 多选 → 批量入队，重复自动跳过
+- 🎵 `audio` 质量音频提取（mp3/m4a，ffmpeg）；🏷️ 自定义文件名模板设置
+- 📤 历史记录按筛选导出 CSV / JSON；🧹 已完成/失败一键清理与批量删除（可选删文件）
+- 🕘 下载历史改为**服务端分页 + 服务端搜索**（300ms 防抖），大数据量翻页不卡
+- 📴 PWA：manifest + Service Worker 离线应用壳，可安装为桌面/移动应用
+- 🌐 界面中英双语即时切换（偏好持久化，`i18n.tsx` 轻量实现）
+- 🩺 `/health/detail` 深度健康检查；🗃️ 后端日志按天落盘轮转（`LOG_DIR` / `LOG_KEEP_DAYS`）
+- 🧩 GitHub Actions CI：Node 20/22 矩阵自动跑 32 项接口测试
+- 🔒 缩略图代理重定向链 SSRF 加固（逐跳校验，不跟随 `-L`）
 
 ### v1.2.0（2026-12）
 
