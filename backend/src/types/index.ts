@@ -67,6 +67,7 @@ export interface DownloadTask {
   updatedAt: number;
   startedAt?: number;
   completedAt?: number;
+  retryCount?: number;
 }
 
 export interface DashboardStats {

@@ -67,6 +67,7 @@ export interface DownloadTask {
   eta: number;
   filePath?: string;
   errorMessage?: string;
+  retryCount?: number;
   errorCode?: string;
   createdAt: number;
   updatedAt: number;

@@ -57,7 +57,8 @@ export async function initDatabase(dbPath: string): Promise<Database> {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       started_at INTEGER,
-      completed_at INTEGER
+      completed_at INTEGER,
+      retry_count INTEGER DEFAULT 0
     );
 
     CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
@@ -69,6 +70,13 @@ export async function initDatabase(dbPath: string): Promise<Database> {
       value TEXT NOT NULL
     );
   `);
+
+  // Column migrations for pre-existing databases
+  try {
+    db.run('ALTER TABLE tasks ADD COLUMN retry_count INTEGER DEFAULT 0');
+  } catch {
+    /* column already exists */
+  }
 
   // Default settings
   const defaults: Record<string, string> = {
@@ -163,6 +171,7 @@ function rowToTask(row: any): DownloadTask {
     updatedAt: row.updated_at,
     startedAt: row.started_at,
     completedAt: row.completed_at,
+    retryCount: row.retry_count ?? 0,
   };
 }
 
@@ -223,6 +232,7 @@ const COL_MAP: Record<string, string> = {
   errorCode: 'error_code',
   startedAt: 'started_at',
   completedAt: 'completed_at',
+  retryCount: 'retry_count',
 };
 
 export function updateTask(

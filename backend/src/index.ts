@@ -7,9 +7,12 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { initDatabase, getAllSettings, closeDatabase } from './services/database';
+import { initLogger } from './services/logger';
 import { getDownloadManager } from './services/downloadManager';
 import { apiRouter } from './routes';
 import { eventsRouter } from './routes/events';
+
+initLogger();
 
 const PORT = parseInt(process.env.PORT ?? '4000', 10);
 // Default to loopback only; set HOST=0.0.0.0 to expose on the LAN (e.g. Docker)
@@ -58,6 +61,34 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 // Health check
 app.get('/health', (_req: Request, res: Response) => {
   res.json({ ok: true, ts: Date.now() });
+});
+
+// Deep health probe: yt-dlp availability + download-disk free space (cached 30s)
+let healthCache: { ts: number; data: unknown } | null = null;
+app.get('/health/detail', async (_req: Request, res: Response) => {
+  if (healthCache && Date.now() - healthCache.ts < 30_000) {
+    return res.json(healthCache.data);
+  }
+  const { getYtdlpVersion, getDiskFree } = await import('./services/videoService');
+  const dlDir = (getAllSettings().defaultDownloadDir || './downloads').trim();
+  const yt = await getYtdlpVersion().catch(() => null);
+  const disk = getDiskFree(dlDir);
+  const data = {
+    ok: true,
+    ts: Date.now(),
+    checks: {
+      ytDlp: { ok: !!yt, version: yt ?? null },
+      disk: {
+        ok: disk.free < 0 || disk.free > 500 * 1048576, // warn under 500 MB
+        dir: path.resolve(dlDir),
+        freeBytes: disk.free,
+      },
+      db: fs.existsSync(DB_PATH),
+      uptimeSec: Math.round(process.uptime()),
+    },
+  };
+  healthCache = { ts: Date.now(), data };
+  res.json(data);
 });
 
 // Optional bearer-token auth for the API (enable with AUTH_TOKEN env var)

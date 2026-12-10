@@ -295,6 +295,14 @@ function TaskRow({
                   {PLATFORM_NAMES[task.platform]}
                 </span>
                 <StatusBadge status={task.status} />
+                {(task.retryCount ?? 0) > 0 && task.status === 'waiting' && (
+                  <span
+                    className="badge bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                    title={task.errorMessage}
+                  >
+                    ↻ 自动重试 #{task.retryCount}
+                  </span>
+                )}
                 <span className="badge bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                   {task.quality.toUpperCase()}
                 </span>

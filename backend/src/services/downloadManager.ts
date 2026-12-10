@@ -243,6 +243,7 @@ export class DownloadManager extends EventEmitter {
       speed: 0,
       eta: 0,
       downloadedBytes: 0,
+      retryCount: 0,
     });
     this.emit('task:update', { ...task, status: 'waiting' });
     this.schedule();
@@ -330,9 +331,7 @@ export class DownloadManager extends EventEmitter {
       const disk = getDiskFree(dir);
       if (disk.free > 0 && disk.free < task.totalBytes) {
         const msg = `磁盘空间不足：约需 ${Math.round(task.totalBytes / 1048576)} MB，剩余 ${Math.round(disk.free / 1048576)} MB，请清理空间或更换下载目录`;
-        updateTask(task.id, { status: 'failed', errorCode: 'DISK_FULL', errorMessage: msg });
-        this.emit('task:update', getTask(task.id)!);
-        this.schedule();
+        this.failTask(task.id, 'DISK_FULL', msg);
         return;
       }
     }
@@ -439,9 +438,7 @@ export class DownloadManager extends EventEmitter {
         const msg = isMissing
           ? '无法启动 yt-dlp（未安装或不在 PATH 中）'
           : `下载进程异常: ${err.message}`;
-        updateTask(task.id, { status: 'failed', errorCode: code, errorMessage: msg });
-        this.emit('task:update', getTask(task.id)!);
-        this.schedule();
+        this.failTask(task.id, code, msg);
       });
 
       child.on('close', (code, signal) => {
@@ -486,21 +483,14 @@ export class DownloadManager extends EventEmitter {
           const tail = active.lastStderr ?? '';
           if (/No space left on device|Errno 28|not enough space|磁盘空间不足/i.test(tail)) {
             const msg = '磁盘空间不足，下载中断，请清理空间或更换下载目录';
-            updateTask(task.id, { status: 'failed', errorCode: 'DISK_FULL', errorMessage: msg });
-            this.emit('task:update', getTask(task.id)!);
-            this.schedule();
+            this.failTask(task.id, 'DISK_FULL', msg);
             return;
           }
           const errMsg = this.errorFromCode(code, signal);
           if (active.lastStderr) {
             console.log(`[dl ${task.id.slice(0, 8)}] FAILED tail:\n${active.lastStderr.slice(-600)}`);
           }
-          updateTask(task.id, {
-            status: 'failed',
-            errorCode: errMsg.code,
-            errorMessage: errMsg.message,
-          });
-          this.emit('task:update', getTask(task.id)!);
+          this.failTask(task.id, errMsg.code, errMsg.message);
         }
         this.schedule();
       });
@@ -606,17 +596,7 @@ export class DownloadManager extends EventEmitter {
             filePath,
           });
         } catch (err: any) {
-          updateTask(task.id, {
-            status: 'failed',
-            errorCode: 'FILE_WRITE_FAILED',
-            errorMessage: `无法写入文件: ${err.message}`,
-          });
-          this.emit('task:update', {
-            ...updated,
-            status: 'failed',
-            errorCode: 'FILE_WRITE_FAILED',
-            errorMessage: `无法写入文件: ${err.message}`,
-          });
+          this.failTask(task.id, 'FILE_WRITE_FAILED', `无法写入文件: ${err.message}`);
         }
         this.active.delete(task.id);
         this.schedule();
@@ -702,6 +682,53 @@ export class DownloadManager extends EventEmitter {
       code: 'DOWNLOAD_FAILED',
       message: `下载失败（退出码 ${code ?? 'unknown'}）`,
     };
+  }
+
+  /** Timers for pending auto-retries (delay before re-scheduling). */
+  private retryTimers = new Set<ReturnType<typeof setTimeout>>();
+
+  /** Error codes where retrying is pointless — everything else may retry. */
+  private static readonly NON_RETRYABLE = new Set([
+    'DISK_FULL',
+    'YT_DLP_UNAVAILABLE',
+    'CANCELLED',
+    'UNSUPPORTED_PLATFORM',
+    'INVALID_INPUT',
+    'DUPLICATE_TASK',
+  ]);
+
+  /**
+   * Unified failure path: marks the task failed, unless the error looks
+   * transient and MAX_AUTO_RETRIES (default 2) still allows an automatic
+   * retry — then the task goes back to 'waiting' after exponential backoff.
+   */
+  private failTask(taskId: string, code: string, message: string): void {
+    const max = Number(process.env.MAX_AUTO_RETRIES ?? 2);
+    const current = getTask(taskId);
+    const attempt = (current?.retryCount ?? 0) + 1;
+    if (max > 0 && attempt <= max && !DownloadManager.NON_RETRYABLE.has(code)) {
+      const delaySec = 15 * Math.pow(2, attempt - 1);
+      updateTask(taskId, {
+        status: 'waiting',
+        retryCount: attempt,
+        errorCode: code,
+        errorMessage: `自动重试 ${attempt}/${max}（${Math.round(delaySec)} 秒后）：${message}`,
+      });
+      this.emit('task:update', getTask(taskId)!);
+      console.log(`[dl ${taskId.slice(0, 8)}] auto-retry ${attempt}/${max} in ${delaySec}s (${code})`);
+      const timer = setTimeout(() => {
+        this.retryTimers.delete(timer);
+        // Only re-queue if still waiting (user may have cancelled it meanwhile)
+        const t = getTask(taskId);
+        if (t && t.status === 'waiting') this.schedule();
+      }, delaySec * 1000);
+      timer.unref?.();
+      this.retryTimers.add(timer);
+    } else {
+      updateTask(taskId, { status: 'failed', errorCode: code, errorMessage: message });
+      this.emit('task:update', getTask(taskId)!);
+    }
+    this.schedule();
   }
 }
 
