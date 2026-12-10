@@ -46,7 +46,7 @@ export function Layout() {
             </div>
             <div>
               <div className="font-semibold text-sm">{t('app.name')}</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">v1.3.0</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">v{__APP_VERSION__}</div>
             </div>
           </div>
         </div>

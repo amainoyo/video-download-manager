@@ -117,6 +117,7 @@ export interface Settings {
 }
 
 export interface SystemInfo {
+  appVersion: string;
   platform: string;
   arch: string;
   cpus: number;

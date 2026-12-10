@@ -415,6 +415,22 @@ apiRouter.get('/dashboard', (req: Request, res: Response) => {
 
 // --- System info ---
 
+let cachedAppVersion = '';
+function getAppVersion(): string {
+  if (cachedAppVersion) return cachedAppVersion;
+  try {
+    // Compiled layout: backend/dist/routes/index.js (and src/routes in dev)
+    // → two levels up is backend/package.json
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8')
+    );
+    cachedAppVersion = pkg.version ?? 'unknown';
+  } catch {
+    cachedAppVersion = 'unknown';
+  }
+  return cachedAppVersion;
+}
+
 apiRouter.get('/system', (_req: Request, res: Response) => {
   const totalMem = os.totalmem();
   const freeMem = os.freemem();
@@ -436,6 +452,7 @@ apiRouter.get('/system', (_req: Request, res: Response) => {
   }
 
   ok(res, {
+    appVersion: getAppVersion(),
     platform,
     arch,
     cpus: cpus.length,
