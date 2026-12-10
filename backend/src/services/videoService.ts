@@ -4,7 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import { detectPlatform } from './platformDetector';
 import { getSetting } from './database';
-import { VideoInfo, VideoFormatOption, VideoQuality, VideoFormat } from '../types';
+import { VideoInfo, VideoFormatOption, VideoQuality, VideoFormat, Platform } from '../types';
 
 /**
  * Find a usable yt-dlp binary.
@@ -275,6 +275,98 @@ export class VideoServiceError extends Error {
     super(message);
     this.code = code;
     this.name = 'VideoServiceError';
+  }
+}
+
+export interface PlaylistEntry {
+  id: string;
+  title: string;
+  url: string;
+  duration?: number;
+}
+
+export interface PlaylistInfo {
+  title: string;
+  platform: Platform;
+  entries: PlaylistEntry[];
+}
+
+/**
+ * List playlist/creator videos quickly (--flat-playlist) so the user can
+ * multi-select and batch-enqueue them.
+ */
+export async function fetchPlaylistInfo(url: string): Promise<PlaylistInfo> {
+  const detection = detectPlatform(url);
+  if (!detection.valid) {
+    throw new VideoServiceError(
+      'URL 不合法或当前平台暂不支持。',
+      'UNSUPPORTED_PLATFORM'
+    );
+  }
+
+  if (process.env.SIMULATE_PARSE === '1') {
+    const base = url.split('?')[0];
+    return {
+      title: `示例歌单 - ${detection.platform}`,
+      platform: detection.platform,
+      entries: Array.from({ length: 5 }, (_, i) => ({
+        id: `sim${i + 1}`,
+        title: `示例歌单曲目 ${i + 1}`,
+        url: `${base}?v=sim${i + 1}`,
+        duration: 120 + i * 30,
+      })),
+    };
+  }
+
+  try {
+    const configured = Number(getSetting('requestTimeout')) || 30000;
+    const timeoutMs = Math.min(Math.max(configured * 2, 60000), 180000);
+    const proxy = (getSetting('proxyUrl') || '').trim();
+    const result = await runYtdlp(
+      [
+        '--flat-playlist',
+        '--dump-single-json',
+        '--no-download',
+        '--no-warnings',
+        '--skip-download',
+        '--socket-timeout',
+        String(Math.max(10, Math.floor(timeoutMs / 1000 / 3))),
+        ...(proxy ? ['--proxy', proxy] : []),
+        url,
+      ],
+      timeoutMs
+    );
+    if (result.code !== 0) {
+      const tail = (result.stderr || '').slice(-300);
+      throw new VideoServiceError(
+        `解析歌单失败（退出码 ${result.code}）：${tail || '请检查链接是否为歌单/合集页面'}`,
+        'PARSE_FAILED'
+      );
+    }
+    const j = JSON.parse(result.stdout) as {
+      title?: string;
+      entries?: { id?: string; title?: string; url?: string; webpage_url?: string; duration?: number }[];
+    };
+    const entries: PlaylistEntry[] = (j.entries ?? [])
+      .slice(0, 500)
+      .map((e) => ({
+        id: String(e.id ?? e.url ?? e.webpage_url ?? ''),
+        title: e.title ?? String(e.id ?? '未命名'),
+        url: e.url ?? e.webpage_url ?? '',
+        duration: e.duration,
+      }))
+      .filter((e) => e.id && /^https?:\/\//i.test(e.url));
+    if (!entries.length) {
+      throw new VideoServiceError(
+        '该链接没有解析到歌单条目（可能是单个视频链接，请用普通解析）。',
+        'PARSE_FAILED'
+      );
+    }
+    return { title: j.title ?? '歌单', platform: detection.platform, entries };
+  } catch (err) {
+    if (err instanceof VideoServiceError) throw err;
+    const msg = (err as Error)?.message || String(err);
+    throw new VideoServiceError(`解析歌单失败: ${msg}`, 'PARSE_FAILED');
   }
 }
 

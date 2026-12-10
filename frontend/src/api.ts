@@ -2,6 +2,7 @@ import type {
   ApiResponse,
   DashboardStats,
   DownloadTask,
+  PlaylistInfo,
   Settings,
   SystemInfo,
   VideoInfo,
@@ -132,6 +133,9 @@ export const api = {
   getSettings: () => request<Settings>('GET', '/settings'),
   updateSettings: (patch: Partial<Settings>) =>
     request<Settings>('PUT', '/settings', patch),
+
+  parsePlaylist: (url: string) =>
+    request<PlaylistInfo>('POST', '/playlist', { url }),
 
   getDashboard: (days = 30) => request<DashboardStats>('GET', `/dashboard?days=${days}`),
   getSystem: () => request<SystemInfo>('GET', '/system'),

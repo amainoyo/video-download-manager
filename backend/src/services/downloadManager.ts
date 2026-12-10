@@ -324,7 +324,9 @@ export class DownloadManager extends EventEmitter {
 
     const dir = ensureDownloadDir(this.downloadDir);
     const safeTitle = task.title.replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').slice(0, 200);
-    const template = path.join(dir, `${safeTitle} [%(id)s].%(ext)s`);
+    // User-configurable yt-dlp output template (validated on save: no path chars)
+    const tpl = (getSetting('filenameTemplate') || '%(title)s [%(id)s].%(ext)s').trim();
+    const template = path.join(dir, tpl);
 
     // Disk space pre-check: fail fast with a friendly error instead of a late I/O failure
     if (task.totalBytes > 0) {
@@ -348,8 +350,15 @@ export class DownloadManager extends EventEmitter {
       buildFormatSelector(task.quality, task.format),
       '-o',
       template,
-      task.url,
     ];
+
+    // Audio extraction: re-download-only audio stream into mp3/m4a (needs ffmpeg)
+    if (task.quality === 'audio') {
+      const audioFmt = task.format === 'm4a' ? 'm4a' : 'mp3';
+      args.push('-x', '--audio-format', audioFmt, '--audio-quality', '0');
+    }
+
+    args.push(task.url);
 
     const maxSpeed = Number(getSetting('maxDownloadSpeed')) || 0;
     if (maxSpeed > 0) {
@@ -369,6 +378,7 @@ export class DownloadManager extends EventEmitter {
       errorMessage: undefined,
       errorCode: undefined,
     });
+    const spawnAt = Date.now();
     this.emit('task:update', { ...task, status: 'downloading' });
 
     let child: ChildProcess | null = null;
@@ -461,7 +471,8 @@ export class DownloadManager extends EventEmitter {
         }
 
         if (code === 0) {
-          const foundFile = findDownloadedFile(dir, safeTitle);
+          const foundFile =
+            findRecentFile(dir, spawnAt) ?? findDownloadedFile(dir, safeTitle);
           updateTask(task.id, {
             status: 'completed',
             progress: 100,
@@ -815,6 +826,31 @@ function safeStatSize(file: string): number {
     return fs.statSync(file).size;
   } catch {
     return 0;
+  }
+}
+
+/**
+ * Most recently modified file in dir touched after `sinceMs` — works with any
+ * output filename template (unlike title-prefix matching). Ignores temp files.
+ */
+function findRecentFile(dir: string, sinceMs: number): string | null {
+  try {
+    const cutoff = sinceMs - 5000; // tolerate clock skew
+    const candidates: { p: string; m: number }[] = [];
+    for (const f of fs.readdirSync(dir)) {
+      if (/\.(part|ytdl|temp)$/i.test(f)) continue;
+      const p = path.join(dir, f);
+      try {
+        const st = fs.statSync(p);
+        if (st.isFile() && st.mtimeMs >= cutoff) candidates.push({ p, m: st.mtimeMs });
+      } catch {
+        /* skip */
+      }
+    }
+    candidates.sort((a, b) => b.m - a.m);
+    return candidates[0]?.p ?? null;
+  } catch {
+    return null;
   }
 }
 

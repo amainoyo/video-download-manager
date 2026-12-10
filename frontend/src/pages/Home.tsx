@@ -9,7 +9,7 @@ import {
   formatBytes,
   formatDuration,
 } from '../lib/utils';
-import type { VideoInfo, VideoFormat, VideoQuality } from '../types';
+import type { VideoInfo, VideoFormat, VideoQuality, PlaylistInfo } from '../types';
 import { Modal } from '../components/Modal';
 import clsx from 'clsx';
 
@@ -25,6 +25,13 @@ export function Home() {
   const [quality, setQuality] = useState<VideoQuality>('1080p');
   const [format, setFormat] = useState<VideoFormat>('mp4');
   const [creating, setCreating] = useState(false);
+
+  // Playlist import
+  const [playlist, setPlaylist] = useState<PlaylistInfo | null>(null);
+  const [showPlaylist, setShowPlaylist] = useState(false);
+  const [parsingPl, setParsingPl] = useState(false);
+  const [addingPl, setAddingPl] = useState(false);
+  const [plSel, setPlSel] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (settings) {
@@ -118,6 +125,59 @@ export function Home() {
     }
   };
 
+  const parsePlaylistUrl = useCallback(async () => {
+    const trimmed = url.trim();
+    if (!trimmed || !validate(trimmed)) {
+      toast('error', '请先粘贴歌单/合集链接');
+      return;
+    }
+    setParsingPl(true);
+    try {
+      const data = await api.parsePlaylist(trimmed);
+      setPlaylist(data);
+      setPlSel(new Set(data.entries.map((e) => e.id)));
+      setShowPlaylist(true);
+    } catch (err: any) {
+      toast('error', err.message ?? '歌单解析失败');
+    } finally {
+      setParsingPl(false);
+    }
+  }, [url, validate]);
+
+  const addPlaylistToQueue = async () => {
+    if (!playlist) return;
+    const entries = playlist.entries.filter((e) => plSel.has(e.id));
+    if (!entries.length) {
+      toast('error', '请至少选择一个条目');
+      return;
+    }
+    setAddingPl(true);
+    let ok = 0;
+    let dup = 0;
+    let fail = 0;
+    try {
+      for (const e of entries) {
+        try {
+          await api.createTask(e.url, quality, format);
+          ok++;
+        } catch (err: any) {
+          if (err.code === 'DUPLICATE_TASK') dup++;
+          else fail++;
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      toast(
+        'success',
+        `已加入 ${ok} 个任务${dup ? `，跳过重复 ${dup}` : ''}${fail ? `，失败 ${fail}` : ''}`
+      );
+      setShowPlaylist(false);
+      setPlaylist(null);
+      navigate('/downloads');
+    } finally {
+      setAddingPl(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="text-center space-y-3 pt-6 sm:pt-12">
@@ -169,6 +229,25 @@ export function Home() {
                 <>
                   <span>✨</span>
                   解析视频
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={parsingPl || parsing}
+              onClick={parsePlaylistUrl}
+              className="btn-secondary sm:!px-4"
+              title="将歌单/合集中的所有视频解析后批量加入队列"
+            >
+              {parsingPl ? (
+                <>
+                  <span className="animate-spin">⟳</span>
+                  解析歌单中
+                </>
+              ) : (
+                <>
+                  <span>📃</span>
+                  解析歌单
                 </>
               )}
             </button>
@@ -318,6 +397,71 @@ export function Home() {
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={showPlaylist && !!playlist}
+        onClose={() => setShowPlaylist(false)}
+        title={`歌单导入 - ${playlist?.title ?? ''}`}
+        size="lg"
+        footer={
+          <>
+            <button
+              className="btn-secondary"
+              onClick={() =>
+                playlist &&
+                setPlSel(
+                  plSel.size === playlist.entries.length
+                    ? new Set()
+                    : new Set(playlist.entries.map((e) => e.id))
+                )
+              }
+            >
+              {playlist && plSel.size === playlist.entries.length ? '全不选' : '全选'}
+            </button>
+            <button className="btn-secondary" onClick={() => setShowPlaylist(false)}>
+              取消
+            </button>
+            <button
+              className="btn-primary"
+              onClick={addPlaylistToQueue}
+              disabled={addingPl || plSel.size === 0}
+            >
+              {addingPl ? '加入中...' : `加入选中 ${plSel.size} 个`}
+            </button>
+          </>
+        }
+      >
+        <div className="text-xs text-slate-500 dark:text-slate-400 mb-2">
+          将以 {quality.toUpperCase()} / {format.toUpperCase()} 加入下载队列；重复任务会自动跳过。
+        </div>
+        <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
+          {playlist?.entries.map((e) => (
+            <label
+              key={e.id}
+              className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50"
+            >
+              <input
+                type="checkbox"
+                className="accent-brand-600 w-4 h-4 flex-shrink-0"
+                checked={plSel.has(e.id)}
+                onChange={() =>
+                  setPlSel((prev) => {
+                    const next = new Set(prev);
+                    next.has(e.id) ? next.delete(e.id) : next.add(e.id);
+                    return next;
+                  })
+                }
+              />
+              <span className="flex-1 min-w-0 truncate">{e.title}</span>
+              {e.duration ? (
+                <span className="text-xs text-slate-400 flex-shrink-0">
+                  {formatDuration(e.duration)}
+                </span>
+              ) : null}
+            </label>
+          ))}
+        </div>
       </Modal>
     </div>
   );

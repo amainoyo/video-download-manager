@@ -104,6 +104,8 @@ export interface Settings {
   notifyWebhook: string;
   /** 'on' enables desktop notifications in supported browsers */
   notifyDesktop: 'on' | '';
+  /** yt-dlp output filename template, e.g. "%(title)s [%(id)s].%(ext)s" */
+  filenameTemplate: string;
 }
 
 export interface ApiResponse<T = unknown> {

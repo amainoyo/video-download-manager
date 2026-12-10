@@ -181,6 +181,15 @@ export function Settings() {
             </button>
           </div>
         </Row>
+        <Row label="文件名模板" hint="yt-dlp 输出文件名，可用 %(title)s %(id)s %(ext)s %(uploader)s 等字段；不能含路径符">
+          <input
+            type="text"
+            className="input max-w-md font-mono text-xs"
+            value={draft.filenameTemplate ?? ''}
+            onChange={(e) => setDraft({ ...draft, filenameTemplate: e.target.value })}
+            placeholder="%(title)s [%(id)s].%(ext)s"
+          />
+        </Row>
       </Section>
 
       {/* Network */}

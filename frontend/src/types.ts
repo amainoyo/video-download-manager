@@ -88,6 +88,19 @@ export interface DashboardStats {
   dailyDownloads: { date: string; count: number; bytes: number }[];
 }
 
+export interface PlaylistEntry {
+  id: string;
+  title: string;
+  url: string;
+  duration?: number;
+}
+
+export interface PlaylistInfo {
+  title: string;
+  platform: Platform;
+  entries: PlaylistEntry[];
+}
+
 export interface Settings {
   defaultQuality: VideoQuality;
   defaultFormat: VideoFormat;
@@ -100,6 +113,7 @@ export interface Settings {
   proxyUrl: string;
   notifyWebhook: string;
   notifyDesktop: 'on' | '';
+  filenameTemplate: string;
 }
 
 export interface SystemInfo {

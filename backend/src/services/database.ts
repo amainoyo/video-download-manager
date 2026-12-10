@@ -92,6 +92,7 @@ export async function initDatabase(dbPath: string): Promise<Database> {
     proxyUrl: process.env.PROXY_URL ?? '',
     notifyWebhook: process.env.NOTIFY_WEBHOOK ?? '',
     notifyDesktop: '',
+    filenameTemplate: '%(title)s [%(id)s].%(ext)s',
   };
 
   for (const [k, v] of Object.entries(defaults)) {
@@ -400,6 +401,7 @@ export function getAllSettings(): Settings {
     retryAttempts: getSetting('retryAttempts'),
     notifyWebhook: getSetting('notifyWebhook'),
     notifyDesktop: getSetting('notifyDesktop'),
+    filenameTemplate: getSetting('filenameTemplate'),
     theme: getSetting('theme'),
     proxyUrl: getSetting('proxyUrl'),
   };

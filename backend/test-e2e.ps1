@@ -283,11 +283,26 @@ Test-Name "Bulk delete by status + validation" {
 }
 
 Test-Name "History export CSV/JSON" {
-    $csv = & $script:CurlBin -s "$baseUrl/tasks/export?format=csv"
-    if ($csv -notmatch 'title,url,quality') { throw "CSV header missing" }
+    $csv = (& $script:CurlBin -s "$baseUrl/tasks/export?format=csv") -join "`n"
+    if ($csv -notmatch 'quality,format,status') { throw "CSV header missing" }
     $json = Call-Api '/tasks/export?format=json'
     $arr = @($json)  # raw array (not the {ok,data} envelope)
     if ($arr.Count -lt 1 -or $null -eq $arr[0].id) { throw "JSON export malformed" }
+}
+
+Test-Name "Playlist parse (simulated)" {
+    $r = Call-Api '/playlist' 'POST' @{ url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLtest123' }
+    if (-not $r.ok) { throw "playlist parse failed: $($r.error.message)" }
+    if (@($r.data.entries).Count -lt 1) { throw "playlist has no entries" }
+    if (-not $r.data.entries[0].url) { throw "entry missing url" }
+}
+
+Test-Name "Settings filenameTemplate validation" {
+    $bad = Call-Api '/settings' 'PUT' @{ filenameTemplate = '../evil/%(title)s' }
+    if ($bad.ok) { throw "template with .. should be rejected" }
+    $good = Call-Api '/settings' 'PUT' @{ filenameTemplate = '%(title)s.%(ext)s' }
+    if (-not $good.ok) { throw "valid template rejected: $($good.error.message)" }
+    Call-Api '/settings' 'PUT' @{ filenameTemplate = '%(title)s [%(id)s].%(ext)s' } | Out-Null
 }
 
 Write-Host "`n================================" -ForegroundColor Cyan

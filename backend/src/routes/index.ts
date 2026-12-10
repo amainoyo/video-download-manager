@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { detectPlatform, PLATFORM_NAMES } from '../services/platformDetector';
-import { fetchVideoInfo, VideoServiceError } from '../services/videoService';
+import { fetchVideoInfo, fetchPlaylistInfo, VideoServiceError } from '../services/videoService';
 import {
   listTasks,
   getTask,
@@ -40,6 +40,27 @@ function fail(res: Response, code: string, message: string, status = 400) {
 }
 
 // --- URL Parsing ---
+
+apiRouter.post('/playlist', async (req: Request, res: Response) => {
+  const { url } = req.body ?? {};
+  if (!url || typeof url !== 'string') {
+    return fail(res, 'INVALID_INPUT', '请提供有效的歌单 URL');
+  }
+  try {
+    const info = await fetchPlaylistInfo(url);
+    ok(res, info);
+  } catch (err) {
+    if (err instanceof VideoServiceError) {
+      return fail(res, err.code, err.message, 422);
+    }
+    return fail(
+      res,
+      'INTERNAL_ERROR',
+      err instanceof Error ? err.message : '服务器内部错误',
+      500
+    );
+  }
+});
 
 apiRouter.post('/parse', async (req: Request, res: Response) => {
   const { url } = req.body ?? {};
@@ -131,6 +152,40 @@ apiRouter.get('/tasks', (req: Request, res: Response) => {
   ok(res, { items, total });
 });
 
+apiRouter.get('/tasks/export', (req: Request, res: Response) => {
+  const format = req.query.format === 'csv' ? 'csv' : 'json';
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  const platform = typeof req.query.platform === 'string' ? req.query.platform : undefined;
+  const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+  const tasks = listTasks({ status, platform, search, limit: 10000, offset: 0 });
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  if (format === 'json') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="history-${stamp}.json"`);
+    return res.send(JSON.stringify(tasks, null, 2));
+  }
+  const esc = (v: unknown) => {
+    const s = v == null ? '' : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = [
+    'id', 'title', 'platform', 'url', 'quality', 'format', 'status',
+    'progress', 'total_bytes', 'file_path', 'error_message', 'created_at', 'completed_at',
+  ];
+  const lines = [header.join(',')];
+  for (const t of tasks) {
+    lines.push([
+      t.id, t.title, t.platform, t.url, t.quality, t.format, t.status,
+      t.progress, t.totalBytes, t.filePath ?? '', t.errorMessage ?? '',
+      new Date(t.createdAt).toISOString(),
+      t.completedAt ? new Date(t.completedAt).toISOString() : '',
+    ].map(esc).join(','));
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="history-${stamp}.csv"`);
+  res.send('\uFEFF' + lines.join('\r\n')); // BOM so Excel opens UTF-8 correctly
+});
+
 apiRouter.get('/tasks/:id', (req: Request, res: Response) => {
   const t = getTask(req.params.id);
   if (!t) return fail(res, 'NOT_FOUND', '任务不存在', 404);
@@ -187,40 +242,6 @@ apiRouter.post('/tasks/bulk-delete', (req: Request, res: Response) => {
     if (getDownloadManager().remove(t.id, deleteFile)) deleted++;
   }
   ok(res, { deleted, total: targets.length });
-});
-
-apiRouter.get('/tasks/export', (req: Request, res: Response) => {
-  const format = req.query.format === 'csv' ? 'csv' : 'json';
-  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
-  const platform = typeof req.query.platform === 'string' ? req.query.platform : undefined;
-  const search = typeof req.query.search === 'string' ? req.query.search : undefined;
-  const tasks = listTasks({ status, platform, search, limit: 10000, offset: 0 });
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  if (format === 'json') {
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="history-${stamp}.json"`);
-    return res.send(JSON.stringify(tasks, null, 2));
-  }
-  const esc = (v: unknown) => {
-    const s = v == null ? '' : String(v);
-    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const header = [
-    'id', 'title', 'platform', 'url', 'quality', 'format', 'status',
-    'progress', 'total_bytes', 'file_path', 'error_message', 'created_at', 'completed_at',
-  ];
-  const lines = [header.join(',')];
-  for (const t of tasks) {
-    lines.push([
-      t.id, t.title, t.platform, t.url, t.quality, t.format, t.status,
-      t.progress, t.totalBytes, t.filePath ?? '', t.errorMessage ?? '',
-      new Date(t.createdAt).toISOString(),
-      t.completedAt ? new Date(t.completedAt).toISOString() : '',
-    ].map(esc).join(','));
-  }
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="history-${stamp}.csv"`);
-  res.send('\uFEFF' + lines.join('\r\n')); // BOM so Excel opens UTF-8 correctly
 });
 
 apiRouter.delete('/tasks/:id', (req: Request, res: Response) => {
@@ -335,6 +356,13 @@ apiRouter.put('/settings', (req: Request, res: Response) => {
       return fail(res, 'INVALID_INPUT', 'notifyDesktop 必须是 "on" 或空字符串');
     }
     updates.notifyDesktop = body.notifyDesktop;
+  }
+  if ('filenameTemplate' in body) {
+    const tpl = String(body.filenameTemplate ?? '').trim();
+    if (!tpl || tpl.length > 300 || /[\\/]|^\.\.|\.\./.test(tpl)) {
+      return fail(res, 'INVALID_INPUT', 'filenameTemplate 不能为空、不能包含路径分隔符或 ..');
+    }
+    updates.filenameTemplate = tpl;
   }
   if ('theme' in body) {
     if (!THEME_VALUES.includes(body.theme)) {
