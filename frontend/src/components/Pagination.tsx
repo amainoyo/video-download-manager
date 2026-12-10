@@ -56,7 +56,7 @@ export function Pagination({
           className={clsx(btn, btnIdle)}
           disabled={page <= 1}
           onClick={() => onChange(page - 1)}
-          aria-label="上一页"
+          aria-label={t('common.prev')}
         >
           ‹
         </button>
@@ -83,7 +83,7 @@ export function Pagination({
           className={clsx(btn, btnIdle)}
           disabled={page >= pageCount}
           onClick={() => onChange(page + 1)}
-          aria-label="下一页"
+          aria-label={t('common.next')}
         >
           ›
         </button>

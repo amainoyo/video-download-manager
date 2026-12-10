@@ -1,6 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { useNotify } from './hooks/useNotify';
+import { useI18n } from './i18n';
 import { Home } from './pages/Home';
 import { Downloads } from './pages/Downloads';
 import { History } from './pages/History';
@@ -9,6 +10,7 @@ import { Settings } from './pages/Settings';
 
 export default function App() {
   useNotify(); // global desktop notifications (opt-in in Settings)
+  const { t } = useI18n();
   return (
     <Routes>
       <Route element={<Layout />}>
@@ -22,7 +24,7 @@ export default function App() {
           element={
             <div className="card p-12 text-center">
               <div className="text-5xl mb-3">🤔</div>
-              <div className="font-medium">页面不存在</div>
+              <div className="font-medium">{t('common.notFound')}</div>
             </div>
           }
         />

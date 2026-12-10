@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, thumbUrl } from '../api';
 import { toast } from '../hooks/useToast';
-import { useI18n } from '../i18n';
+import { useI18n, useErrText } from '../i18n';
 import {
   PLATFORM_NAMES,
   PLATFORM_COLORS,
@@ -31,6 +31,7 @@ const PAGE_SIZE = 10;
 
 export function History() {
   const { t: tr } = useI18n();
+  const errText = useErrText();
   const [items, setItems] = useState<DownloadTask[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -71,9 +72,9 @@ export function History() {
         status: bulkConfirm.status,
         deleteFile: bulkDeleteFile,
       });
-      toast('success', `已删除 ${r.deleted} 条记录${bulkDeleteFile ? '（含文件）' : ''}`);
+      toast('success', tr('his.deletedMsg', { n: r.deleted }) + (bulkDeleteFile ? tr('his.inclFiles') : ''));
     } catch (err: any) {
-      toast('error', err.message ?? '批量删除失败');
+      toast('error', errText(err, 'his.bulkFail'));
     }
     setBulkConfirm(null);
     setBulkDeleteFile(false);
@@ -121,10 +122,10 @@ export function History() {
   const handleRemove = async (task: DownloadTask, deleteFile = false) => {
     try {
       await api.remove(task.id, deleteFile);
-      toast('success', deleteFile ? '任务和文件已删除' : '已删除');
+      toast('success', deleteFile ? tr('his.taskFileDel') : tr('his.delOk'));
       load();
     } catch (err: any) {
-      toast('error', err.message ?? '删除失败');
+      toast('error', errText(err, 'his.delFail'));
     }
     setConfirm(null);
   };
@@ -237,7 +238,7 @@ export function History() {
             className="btn-danger text-xs !py-1.5 !px-3"
             onClick={() =>
               setBulkConfirm({
-                label: `选中的 ${selected.size} 条记录`,
+                label: tr('his.selN', { n: selected.size }),
                 ids: [...selected],
               })
             }
@@ -342,7 +343,7 @@ export function History() {
                       className="btn-ghost text-xs text-red-600 dark:text-red-400"
                       onClick={() => setConfirm(t)}
                     >
-                      删除
+                      {tr('common.delete')}
                     </button>
                   </td>
                 </tr>
@@ -381,12 +382,12 @@ export function History() {
                 className="text-red-500 text-xs"
                 onClick={() => setConfirm(t)}
               >
-                删除
+                {tr('common.delete')}
               </button>
             </div>
           ))}
           {!loading && items.length === 0 && (
-            <div className="text-center py-12 text-slate-400">暂无记录</div>
+            <div className="text-center py-12 text-slate-400">{tr('his.empty')}</div>
           )}
         </div>
       </div>

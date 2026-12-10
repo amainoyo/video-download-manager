@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, thumbUrl } from '../api';
 import { toast } from '../hooks/useToast';
 import { useSettings } from '../hooks/useSettings';
-import { useI18n } from '../i18n';
+import { useI18n, useErrText } from '../i18n';
 import {
   PLATFORM_NAMES,
   PLATFORM_COLORS,
@@ -17,6 +17,7 @@ import clsx from 'clsx';
 export function Home() {
   const navigate = useNavigate();
   const { t: tr } = useI18n();
+  const errText = useErrText();
   const { settings } = useSettings();
   const [url, setUrl] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -56,11 +57,11 @@ export function Home() {
     async (input: string) => {
       const trimmed = input.trim();
       if (!trimmed) {
-        toast('error', '请粘贴视频链接');
+        toast('error', tr('home.toast.noUrl'));
         return;
       }
       if (!validate(trimmed)) {
-        toast('error', '链接格式不正确，请粘贴有效的视频 URL');
+        toast('error', tr('home.toast.badUrl'));
         return;
       }
       setUrl(trimmed);
@@ -84,12 +85,12 @@ export function Home() {
         }
         setShowPreview(true);
       } catch (err: any) {
-        toast('error', err.message ?? '解析失败');
+        toast('error', errText(err, 'home.parseFail'));
       } finally {
         setParsing(false);
       }
     },
-    [validate, settings]
+    [validate, settings, tr, errText]
   );
 
   const handleDrop = useCallback(
@@ -115,13 +116,13 @@ export function Home() {
     setCreating(true);
     try {
       await api.createTask(info.url, quality, format);
-      toast('success', '已加入下载队列');
+      toast('success', tr('home.toast.queued'));
       setShowPreview(false);
       setInfo(null);
       setUrl('');
       navigate('/downloads');
     } catch (err: any) {
-      toast('error', err.message ?? '加入队列失败');
+      toast('error', errText(err, 'home.enqueueFail'));
     } finally {
       setCreating(false);
     }
@@ -130,7 +131,7 @@ export function Home() {
   const parsePlaylistUrl = useCallback(async () => {
     const trimmed = url.trim();
     if (!trimmed || !validate(trimmed)) {
-      toast('error', '请先粘贴歌单/合集链接');
+      toast('error', tr('home.plNeedUrl'));
       return;
     }
     setParsingPl(true);
@@ -140,17 +141,17 @@ export function Home() {
       setPlSel(new Set(data.entries.map((e) => e.id)));
       setShowPlaylist(true);
     } catch (err: any) {
-      toast('error', err.message ?? '歌单解析失败');
+      toast('error', errText(err, 'home.plParseFail'));
     } finally {
       setParsingPl(false);
     }
-  }, [url, validate]);
+  }, [url, validate, tr, errText]);
 
   const addPlaylistToQueue = async () => {
     if (!playlist) return;
     const entries = playlist.entries.filter((e) => plSel.has(e.id));
     if (!entries.length) {
-      toast('error', '请至少选择一个条目');
+      toast('error', tr('home.plNeedSel'));
       return;
     }
     setAddingPl(true);
@@ -170,7 +171,9 @@ export function Home() {
       }
       toast(
         'success',
-        `已加入 ${ok} 个任务${dup ? `，跳过重复 ${dup}` : ''}${fail ? `，失败 ${fail}` : ''}`
+        tr('home.plResult', { n: ok }) +
+          (dup ? tr('home.plDup', { n: dup }) : '') +
+          (fail ? tr('home.plFail', { n: fail }) : '')
       );
       setShowPlaylist(false);
       setPlaylist(null);

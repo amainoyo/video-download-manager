@@ -67,7 +67,7 @@ export function Dashboard() {
     return (
       <div className="space-y-4">
         <div className="text-2xl font-bold">Dashboard</div>
-        <div className="card p-12 text-center text-slate-400">加载中...</div>
+        <div className="card p-12 text-center text-slate-400">{tr('common.loading')}</div>
       </div>
     );
   }
@@ -198,10 +198,10 @@ export function Dashboard() {
         {/* Platform pie */}
         <div className="card p-5">
           <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-4">
-            各平台下载量
+            {tr('dash.byPlatform')}
           </div>
           {platformTotal === 0 ? (
-            <div className="text-center text-slate-400 py-8 text-sm">暂无完成的任务</div>
+            <div className="text-center text-slate-400 py-8 text-sm">{tr('dash.noDone')}</div>
           ) : (
             <div className="space-y-2.5">
               {(['youtube', 'bilibili', 'vimeo', 'x', 'tiktok', 'instagram'] as const).map(
@@ -245,10 +245,10 @@ export function Dashboard() {
         {/* Recent tasks */}
         <div className="card p-5 lg:col-span-2">
           <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">
-            最近下载任务
+            {tr('dash.recent')}
           </div>
           {stats.recentTasks.length === 0 ? (
-            <div className="text-center text-slate-400 py-8 text-sm">暂无任务</div>
+            <div className="text-center text-slate-400 py-8 text-sm">{tr('dash.noTasks')}</div>
           ) : (
             <div className="space-y-2">
               {stats.recentTasks.slice(0, 6).map((t) => (

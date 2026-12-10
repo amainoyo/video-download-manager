@@ -14,7 +14,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { ProgressBar } from '../components/ProgressBar';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
-import { useI18n } from '../i18n';
+import { useI18n, useLocalizeError, useErrText } from '../i18n';
 import type { DownloadTask, TaskStatus } from '../types';
 import clsx from 'clsx';
 
@@ -30,6 +30,7 @@ const FILTERS: ('all' | TaskStatus)[] = [
 
 export function Downloads() {
   const { t: tr } = useI18n();
+  const errText = useErrText();
   const { tasks, refresh, remove, upsert } = useTasks();
   const [filter, setFilter] = useState<'all' | TaskStatus>('all');
   const [page, setPage] = useState(1);
@@ -40,10 +41,10 @@ export function Downloads() {
     if (!bulkClear) return;
     try {
       const r = await api.bulkDelete({ status: bulkClear });
-      toast('success', `已清除 ${r.deleted} 条记录`);
+      toast('success', tr('dl.clearedN', { n: r.deleted }));
       refresh();
     } catch (err: any) {
-      toast('error', err.message ?? '清除失败');
+      toast('error', errText(err, 'dl.clearFail'));
     }
     setBulkClear(null);
   };
@@ -185,9 +186,9 @@ export function Downloads() {
                 try {
                   await api.remove(confirmRemove.id);
                   remove(confirmRemove.id);
-                  toast('success', '任务已删除');
+                  toast('success', tr('dl.taskDeleted'));
                 } catch (err: any) {
-                  toast('error', err.message ?? '删除失败');
+                  toast('error', errText(err, 'his.delFail'));
                 }
                 setConfirmRemove(null);
               }}
@@ -201,9 +202,9 @@ export function Downloads() {
                 try {
                   await api.remove(confirmRemove.id, true);
                   remove(confirmRemove.id);
-                  toast('success', '任务和文件已删除');
+                  toast('success', tr('dl.taskFileDeleted'));
                 } catch (err: any) {
-                  toast('error', err.message ?? '删除失败');
+                  toast('error', errText(err, 'his.delFail'));
                 }
                 setConfirmRemove(null);
               }}
@@ -258,6 +259,7 @@ function TaskRow({
 }) {
   const isLive = task.status === 'downloading' || task.status === 'parsing';
   const { t: tr } = useI18n();
+  const locErr = useLocalizeError();
   return (
     <div className="card p-4 sm:p-5 animate-fade-in">
       <div className="flex gap-4">
@@ -355,7 +357,7 @@ function TaskRow({
 
           {task.status === 'failed' && task.errorMessage && (
             <div className="mt-2 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 px-3 py-2 rounded-lg">
-              ⚠️ {task.errorMessage}
+              ⚠️ {locErr(task.errorMessage)}
             </div>
           )}
 
@@ -369,7 +371,7 @@ function TaskRow({
             {task.status === 'downloading' || task.status === 'parsing' || task.status === 'waiting' ? (
               <button
                 className="btn-secondary text-xs !py-1.5 !px-3"
-                onClick={() => onAction(() => api.pause(task.id), '暂停失败', '已暂停')}
+                onClick={() => onAction(() => api.pause(task.id), tr('dl.pauseFail'), tr('dl.pausedToast'))}
               >
                 ⏸️ {tr('dl.pause')}
               </button>
@@ -383,8 +385,8 @@ function TaskRow({
                       task.status === 'failed' || task.status === 'cancelled'
                         ? api.retry(task.id)
                         : api.resume(task.id),
-                    '操作失败',
-                    '已加入队列'
+                    tr('dl.actFail'),
+                    tr('dl.queuedToast')
                   )
                 }
               >
@@ -394,7 +396,7 @@ function TaskRow({
             {task.status !== 'completed' && (
               <button
                 className="btn-ghost text-xs !py-1.5 !px-3"
-                onClick={() => onAction(() => api.cancel(task.id), '取消失败', '已取消')}
+                onClick={() => onAction(() => api.cancel(task.id), tr('dl.cancelFail'), tr('dl.cancelledToast'))}
               >
                 ❌ {tr('common.cancel')}
               </button>
@@ -406,9 +408,9 @@ function TaskRow({
                   onClick={async () => {
                     try {
                       const r = await api.openFolder(task.id);
-                      if (!r.opened) toast('info', `文件夹路径：${r.dir}`);
+                      if (!r.opened) toast('info', tr('dl.folderPath', { p: r.dir }));
                     } catch {
-                      toast('info', `文件夹路径：${task.filePath!.replace(/\\[^\\]*$/, '')}`);
+                      toast('info', tr('dl.folderPath', { p: task.filePath!.replace(/\\[^\\]*$/, '') }));
                     }
                   }}
                 >
@@ -419,7 +421,7 @@ function TaskRow({
                   onClick={() => {
                     navigator.clipboard
                       .writeText(task.filePath!)
-                      .then(() => toast('success', '路径已复制'))
+                      .then(() => toast('success', tr('dl.pathCopied')))
                       .catch(() => toast('info', task.filePath!));
                   }}
                 >

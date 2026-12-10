@@ -89,7 +89,7 @@ export function Layout() {
           >
             <span>{ThemeIcon({ theme })}</span>
             <span className="text-sm">
-              {theme === 'light' ? '浅色模式' : theme === 'dark' ? '深色模式' : '跟随系统'}
+              {theme === 'light' ? t('theme.light') : theme === 'dark' ? t('theme.dark') : t('theme.system')}
             </span>
           </button>
         </div>

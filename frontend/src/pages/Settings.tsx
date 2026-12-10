@@ -42,10 +42,10 @@ export function Settings() {
     try {
       const r = await api.getYtdlpVersion();
       setYtdlpVersion(r.version);
-      if (!quiet) toast('info', `当前 yt-dlp 版本：${r.version}`);
+      if (!quiet) toast('info', tr('set.ytVersionToast', { v: r.version }));
     } catch (e: any) {
       setYtdlpVersion(null);
-      toast('error', e.message ?? '未检测到 yt-dlp');
+      toast('error', e.message ?? tr('set.ytNotFound'));
     } finally {
       setYtdlpBusy(null);
     }
@@ -56,10 +56,21 @@ export function Settings() {
     try {
       const r = await api.updateYtdlp();
       setYtdlpVersion(r.current);
-      if (r.updated) toast('success', `yt-dlp 升级成功：${r.previous} → ${r.current}`);
-      else toast('info', `已是最新版本（${r.current ?? r.previous ?? '未知'}）`);
+      if (r.updated)
+        toast(
+          'success',
+          tr('set.ytUpgraded', {
+            a: r.previous ?? tr('set.ytUnknown'),
+            b: r.current ?? tr('set.ytUnknown'),
+          })
+        );
+      else
+        toast(
+          'info',
+          tr('set.ytLatest', { v: r.current ?? r.previous ?? tr('set.ytUnknown') })
+        );
     } catch (e: any) {
-      toast('error', e.message ?? '升级失败');
+      toast('error', e.message ?? tr('set.ytUpdateFail'));
     } finally {
       setYtdlpBusy(null);
     }
@@ -86,9 +97,9 @@ export function Settings() {
     setSaving(true);
     try {
       await update(draft);
-      toast('success', '设置已保存');
+      toast('success', tr('set.saved'));
     } catch (err: any) {
-      toast('error', err.message ?? '保存失败');
+      toast('error', err.message ?? tr('set.saveFail'));
     } finally {
       setSaving(false);
     }
@@ -96,7 +107,7 @@ export function Settings() {
 
   if (loading || !draft) {
     return (
-      <div className="card p-12 text-center text-slate-400">加载中...</div>
+      <div className="card p-12 text-center text-slate-400">{tr('set.loading')}</div>
     );
   }
 
@@ -111,7 +122,7 @@ export function Settings() {
 
       {/* Download */}
       <Section title={tr('set.secDownload')} icon="⬇️">
-        <Row label="默认下载质量">
+        <Row label={tr('set.defQuality')}>
           <select
             className="input max-w-xs"
             value={draft.defaultQuality}
@@ -126,7 +137,7 @@ export function Settings() {
             ))}
           </select>
         </Row>
-        <Row label="默认文件格式">
+        <Row label={tr('set.defFormat')}>
           <select
             className="input max-w-xs"
             value={draft.defaultFormat}
@@ -141,7 +152,7 @@ export function Settings() {
             ))}
           </select>
         </Row>
-        <Row label="最大并发任务" hint="同时进行的最大下载任务数">
+        <Row label={tr('set.maxConc')} hint={tr('set.maxConcHint')}>
           <select
             className="input max-w-xs"
             value={draft.maxConcurrent}
@@ -156,7 +167,7 @@ export function Settings() {
             ))}
           </select>
         </Row>
-        <Row label="默认保存目录" hint="「更改...」将打开本机系统的文件夹选择框（需服务运行在本机）">
+        <Row label={tr('set.dir')} hint={tr('set.dirHint')}>
           <div className="flex items-center gap-2 max-w-md">
             <input
               className="input flex-1"
@@ -172,18 +183,18 @@ export function Settings() {
                   const r = await api.pickDirectory();
                   if (r.path) setDraft({ ...draft, defaultDownloadDir: r.path });
                 } catch (e: any) {
-                  toast('error', e.message ?? '打开目录选择器失败');
+                  toast('error', e.message ?? tr('set.pickFail'));
                 } finally {
                   setPickingDir(false);
                 }
               }}
               disabled={pickingDir}
             >
-              {pickingDir ? '等待选择...' : '更改...'}
+              {pickingDir ? tr('set.picking') : tr('set.change')}
             </button>
           </div>
         </Row>
-        <Row label="文件名模板" hint="yt-dlp 输出文件名，可用 %(title)s %(id)s %(ext)s %(uploader)s 等字段；不能含路径符">
+        <Row label={tr('set.tpl')} hint={tr('set.tplHint')}>
           <input
             type="text"
             className="input max-w-md font-mono text-xs"
@@ -197,8 +208,8 @@ export function Settings() {
       {/* Network */}
       <Section title={tr('set.secNetwork')} icon="🌐">
         <Row
-          label="最大下载速度"
-          hint="0 表示不限速（字节/秒）"
+          label={tr('set.speed')}
+          hint={tr('set.speedHint')}
         >
           <input
             type="number"
@@ -214,7 +225,7 @@ export function Settings() {
             = {formatBytes(draft.maxDownloadSpeed)}/s
           </span>
         </Row>
-        <Row label="请求超时时间" hint="毫秒">
+        <Row label={tr('set.timeout')} hint={tr('set.ms')}>
           <input
             type="number"
             min={5000}
@@ -226,7 +237,7 @@ export function Settings() {
             }
           />
         </Row>
-        <Row label="自动重试次数">
+        <Row label={tr('set.retries')}>
           <input
             type="number"
             min={0}
@@ -238,46 +249,46 @@ export function Settings() {
             }
           />
         </Row>
-        <Row label="网络代理" hint="留空 = 不使用代理">
+        <Row label={tr('set.proxy')} hint={tr('set.proxyHint')}>
           <input
             type="text"
-            placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
+            placeholder="http://127.0.0.1:7890 / socks5://127.0.0.1:1080"
             className="input max-w-md"
             value={draft.proxyUrl ?? ''}
             onChange={(e) => setDraft({ ...draft, proxyUrl: e.target.value })}
           />
         </Row>
         <p className="text-xs text-slate-500 dark:text-slate-400 px-5 pb-4 -mt-2">
-          支持 http:// · https:// · socks4:// · socks5:// 等协议，保存后对解析与下载同时生效。
+          {tr('set.proxyNote')}
         </p>
       </Section>
 
       {/* Notifications */}
       <Section title={tr('set.secNotify')} icon="🔔">
-        <Row label="桌面通知" hint="任务完成/失败时显示浏览器系统通知（需浏览器授权）">
+        <Row label={tr('set.desktop')} hint={tr('set.desktopHint')}>
           <button
             className={isDesktopOn() ? 'btn-primary text-sm' : 'btn-secondary text-sm'}
             onClick={async () => {
               if (isDesktopOn()) {
                 const okv = await setDesktopNotify(false);
                 setDraft({ ...draft, notifyDesktop: '' });
-                toast('info', '已关闭桌面通知');
+                toast('info', tr('set.notifyOff'));
                 void okv;
               } else {
                 const okv = await setDesktopNotify(true);
                 if (okv) {
                   setDraft({ ...draft, notifyDesktop: 'on' });
-                  toast('success', '已开启桌面通知（保存设置后其他设备也生效）');
+                  toast('success', tr('set.notifyOn'));
                 } else {
-                  toast('error', '通知权限被拒绝，请在浏览器设置中允许');
+                  toast('error', tr('set.notifyDenied'));
                 }
               }
             }}
           >
-            {isDesktopOn() ? '🔔 已开启，点击关闭' : '🔕 点击开启'}
+            {isDesktopOn() ? tr('set.notifyOnBtn') : tr('set.notifyOffBtn')}
           </button>
         </Row>
-        <Row label="Webhook 通知" hint="任务完成/失败时向该 URL POST JSON（兼容 ntfy.sh 等）">
+        <Row label={tr('set.webhook')} hint={tr('set.webhookHint')}>
           <input
             type="text"
             placeholder="https://ntfy.sh/your-topic"
@@ -290,7 +301,7 @@ export function Settings() {
 
       {/* Appearance */}
       <Section title={tr('set.secAppearance')} icon="🎨">
-        <Row label="主题模式">
+        <Row label={tr('set.theme')}>
           <div className="flex gap-2">
             {(['light', 'dark', 'system'] as const).map((t) => (
               <button
@@ -305,7 +316,7 @@ export function Settings() {
                   setDraft({ ...draft, theme: t });
                 }}
               >
-                {t === 'light' ? '☀️ 浅色' : t === 'dark' ? '🌙 深色' : '💻 系统'}
+                {t === 'light' ? tr('set.themeLight') : t === 'dark' ? tr('set.themeDark') : tr('set.themeSystem')}
               </button>
             ))}
           </div>
@@ -314,22 +325,22 @@ export function Settings() {
 
       {/* Download engine (yt-dlp) */}
       <Section title={tr('set.secEngine')} icon="🧰">
-        <Row label="yt-dlp 版本" hint="YouTube 等平台适配频繁更新，建议保持最新版">
+        <Row label={tr('set.ytRow')} hint={tr('set.ytRowHint')}>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-mono">{ytdlpVersion ?? '未检测到'}</span>
+            <span className="text-sm font-mono">{ytdlpVersion ?? tr('set.ytNone')}</span>
             <button
               className="btn-secondary text-xs !py-1.5 !px-3"
               onClick={() => checkYtdlp()}
               disabled={ytdlpBusy !== null}
             >
-              {ytdlpBusy === 'check' ? '检查中...' : '检查版本'}
+              {ytdlpBusy === 'check' ? tr('set.checking') : tr('set.check')}
             </button>
             <button
               className="btn-primary text-xs !py-1.5 !px-3"
               onClick={upgradeYtdlp}
               disabled={ytdlpBusy !== null}
             >
-              {ytdlpBusy === 'update' ? '升级中（约 1 分钟）...' : '⬆️ 升级到最新版'}
+              {ytdlpBusy === 'update' ? tr('set.updating') : tr('set.update')}
             </button>
           </div>
         </Row>
@@ -337,18 +348,18 @@ export function Settings() {
 
       {/* System */}
       <Section title={tr('set.secSystem')} icon="⚙️">
-        <Row label="当前版本">
+        <Row label={tr('set.curVer')}>
           <span className="text-sm font-mono">v{system?.appVersion ?? '…'}</span>
         </Row>
-        <Row label="数据库状态">
-          <SystemBadge ok label="已连接 (SQLite via sql.js)" />
+        <Row label={tr('set.dbStatus')}>
+          <SystemBadge ok label={tr('set.dbOk')} />
         </Row>
-        <Row label="下载目录">
+        <Row label={tr('set.dlDir')}>
           <code className="text-xs bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded">
             {system?.downloadDir ?? draft.defaultDownloadDir}
           </code>
         </Row>
-        <Row label="磁盘剩余空间">
+        <Row label={tr('set.disk')}>
           {system && system.diskFree > 0 ? (
             <span className="text-sm">
               {formatBytes(system.diskFree)}
@@ -357,23 +368,25 @@ export function Settings() {
               </span>
             </span>
           ) : (
-            <span className="text-sm text-slate-500">暂不可用</span>
+            <span className="text-sm text-slate-500">{tr('set.na')}</span>
           )}
         </Row>
-        <Row label="Node.js 版本">
+        <Row label={tr('set.node')}>
           <span className="text-sm font-mono">{system?.nodeVersion ?? '-'}</span>
         </Row>
-        <Row label="操作系统">
+        <Row label={tr('set.os')}>
           <span className="text-sm">
             {system ? `${system.platform} (${system.arch})` : '-'}
           </span>
         </Row>
-        <Row label="CPU 核心">
-          <span className="text-sm">{system?.cpus ?? '-'} 核</span>
-        </Row>
-        <Row label="运行时间">
+        <Row label={tr('set.cpu')}>
           <span className="text-sm">
-            {system ? formatUptime(system.uptime) : '-'}
+            {system ? tr('set.cpuN', { n: system.cpus }) : '-'}
+          </span>
+        </Row>
+        <Row label={tr('set.uptime')}>
+          <span className="text-sm">
+            {system ? formatUptime(system.uptime, tr) : '-'}
           </span>
         </Row>
       </Section>
@@ -451,11 +464,11 @@ function SystemBadge({ ok, label }: { ok: boolean; label: string }) {
   );
 }
 
-function formatUptime(s: number): string {
+function formatUptime(s: number, tr: (k: string, vars?: Record<string, string | number>) => string): string {
   const days = Math.floor(s / 86400);
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (days > 0) return `${days} 天 ${h} 小时`;
-  if (h > 0) return `${h} 小时 ${m} 分钟`;
-  return `${m} 分钟`;
+  if (days > 0) return tr('set.upDays', { d: days, h });
+  if (h > 0) return tr('set.upHours', { h, m });
+  return tr('set.upMinutes', { m });
 }
