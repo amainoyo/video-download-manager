@@ -32,6 +32,19 @@ export function Downloads() {
   const [filter, setFilter] = useState<'all' | TaskStatus>('all');
   const [page, setPage] = useState(1);
   const [confirmRemove, setConfirmRemove] = useState<DownloadTask | null>(null);
+  const [bulkClear, setBulkClear] = useState<'completed' | 'failed' | null>(null);
+
+  const runBulkClear = async () => {
+    if (!bulkClear) return;
+    try {
+      const r = await api.bulkDelete({ status: bulkClear });
+      toast('success', `已清除 ${r.deleted} 条记录`);
+      refresh();
+    } catch (err: any) {
+      toast('error', err.message ?? '清除失败');
+    }
+    setBulkClear(null);
+  };
 
   const filtered = useMemo(() => {
     if (filter === 'all') return tasks;
@@ -76,7 +89,23 @@ export function Downloads() {
             管理所有正在下载、等待、暂停与失败的任务
           </p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 items-center">
+          {(counts.completed ?? 0) > 0 && (
+            <button
+              className="btn-ghost text-xs !py-1.5 !px-3 text-red-600 dark:text-red-400"
+              onClick={() => setBulkClear('completed')}
+            >
+              🧹 清除已完成
+            </button>
+          )}
+          {(counts.failed ?? 0) > 0 && (
+            <button
+              className="btn-ghost text-xs !py-1.5 !px-3 text-red-600 dark:text-red-400"
+              onClick={() => setBulkClear('failed')}
+            >
+              🧹 清除失败
+            </button>
+          )}
           {FILTERS.map((f) => (
             <button
               key={f.value}
@@ -193,6 +222,28 @@ export function Downloads() {
             <strong>删除任务和文件</strong>：同时删除已下载的视频文件。
           </li>
         </ul>
+      </Modal>
+
+      <Modal
+        open={!!bulkClear}
+        onClose={() => setBulkClear(null)}
+        title="批量清除"
+        footer={
+          <>
+            <button className="btn-secondary" onClick={() => setBulkClear(null)}>
+              取消
+            </button>
+            <button className="btn-danger" onClick={runBulkClear}>
+              确认清除
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm">
+          确定要清除所有
+          <strong>{bulkClear === 'completed' ? '「已完成」' : '「失败」'}</strong>
+          任务吗？仅从列表移除记录，<strong>不会</strong>删除已下载的视频文件。
+        </p>
       </Modal>
     </div>
   );

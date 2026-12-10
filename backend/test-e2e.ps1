@@ -5,6 +5,9 @@ $passCount = 0
 $failCount = 0
 $tmpDir = New-Item -ItemType Directory -Path ([System.IO.Path]::GetTempPath() + [System.Guid]::NewGuid()) -Force
 
+# curl binary compatible with Windows (curl.exe) and Linux/macOS (curl)
+$script:CurlBin = if (Get-Command curl.exe -ErrorAction SilentlyContinue) { 'curl.exe' } else { 'curl' }
+
 function Test-Name {
     param([string]$Name, [scriptblock]$Block)
     Write-Host "▶ $Name..." -NoNewline
@@ -29,7 +32,7 @@ function Call-Api {
             Set-Content -Path $tmpFile -Value $json -Encoding UTF8 -NoNewline
             $curlArgs += @('-H', 'Content-Type: application/json', '--data-binary', "@$tmpFile")
         }
-        $output = & curl.exe @curlArgs
+        $output = & $script:CurlBin @curlArgs
         if (-not $output) {
             throw "Empty response from server"
         }
@@ -189,7 +192,7 @@ Test-Name "Delete task" {
     if (-not $script:taskA) { throw "No task id" }
     $tmpFile = Join-Path $tmpDir.FullName "del.json"
     try {
-        $output = & curl.exe -s -X DELETE "$baseUrl/tasks/$script:taskA"
+        $output = & $script:CurlBin -s -X DELETE "$baseUrl/tasks/$script:taskA"
         $r = $output | ConvertFrom-Json
         if (-not $r.ok) { throw "Delete failed: $($r.error.message)" }
     } finally {
@@ -201,7 +204,7 @@ Test-Name "Reject malformed JSON" {
     $tmpFile = Join-Path $tmpDir.FullName "bad.json"
     try {
         Set-Content -Path $tmpFile -Value '{not-json' -NoNewline
-        $output = & curl.exe -s -X POST -H 'Content-Type: application/json' --data-binary "@$tmpFile" "$baseUrl/parse"
+        $output = & $script:CurlBin -s -X POST -H 'Content-Type: application/json' --data-binary "@$tmpFile" "$baseUrl/parse"
         if (-not $output) { throw "Empty response" }
         $r = $output | ConvertFrom-Json
         if ($r.ok) { throw "Should have failed" }
@@ -261,6 +264,30 @@ Test-Name "Reject duplicate URL (409)" {
     } finally {
         Call-Api "/tasks/$($task1.data.id)" 'DELETE' | Out-Null
     }
+}
+
+Test-Name "Bulk delete by status + validation" {
+    # invalid input rejected
+    $bad = Call-Api '/tasks/bulk-delete' 'POST' @{ }
+    if ($bad.ok) { throw "bulk-delete without ids/status should fail" }
+    if ($bad.error.code -ne 'INVALID_INPUT') { throw "Wrong code: $($bad.error.code)" }
+    # create two tasks then delete them by ids
+    $u1 = "https://www.youtube.com/watch?v=BD$([System.Guid]::NewGuid().ToString('N').Substring(0,8))"
+    $u2 = "https://www.youtube.com/watch?v=BE$([System.Guid]::NewGuid().ToString('N').Substring(0,8))"
+    $t1 = Call-Api '/tasks' 'POST' @{ url = $u1; quality = '720p'; format = 'mp4' }
+    $t2 = Call-Api '/tasks' 'POST' @{ url = $u2; quality = '720p'; format = 'mp4' }
+    if (-not $t1.ok -or -not $t2.ok) { throw "task creation failed" }
+    $r = Call-Api '/tasks/bulk-delete' 'POST' @{ ids = @($t1.data.id, $t2.data.id, 'nonexistent-id') }
+    if (-not $r.ok) { throw "bulk-delete failed: $($r.error.message)" }
+    if ($r.data.deleted -ne 2 -or $r.data.total -ne 2) { throw "Expected deleted=2, got $($r.data.deleted)/$($r.data.total)" }
+}
+
+Test-Name "History export CSV/JSON" {
+    $csv = & $script:CurlBin -s "$baseUrl/tasks/export?format=csv"
+    if ($csv -notmatch 'title,url,quality') { throw "CSV header missing" }
+    $json = Call-Api '/tasks/export?format=json'
+    $arr = @($json)  # raw array (not the {ok,data} envelope)
+    if ($arr.Count -lt 1 -or $null -eq $arr[0].id) { throw "JSON export malformed" }
 }
 
 Write-Host "`n================================" -ForegroundColor Cyan
