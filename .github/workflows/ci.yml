@@ -33,6 +33,15 @@ jobs:
         #   npm run build --workspace=backend && npm run build --workspace=frontend
         run: npm run build
 
+      - name: Install yt-dlp (engine under test)
+        # The e2e suite asserts GET /system/yt-dlp returns a real version, so the
+        # runner needs yt-dlp on PATH (backend also falls back to `python -m yt_dlp`).
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user --break-system-packages --quiet yt-dlp \
+            || pipx install yt-dlp
+          yt-dlp --version || python3 -m yt_dlp --version
+
       - name: Start backend (simulated mode)
         working-directory: backend
         run: |
@@ -57,16 +66,8 @@ jobs:
           fi
 
       - name: Run E2E tests (backend/test-e2e.ps1)
-        # NOTE / KNOWN RISK: backend/test-e2e.ps1 invokes the Windows executable
-        # name "curl.exe" explicitly (see the Call-Api helper). On ubuntu-latest the
-        # image ships "curl" but NOT "curl.exe", and pwsh (PowerShell Core) does NOT
-        # perform Windows-style PATHEXT/.exe resolution on Linux, so "curl.exe" is
-        # not resolvable and the curl-backed assertions are expected to FAIL on Linux.
-        # The step is intentionally kept (and the test script is NOT modified) per the
-        # task spec; the health-check test in the script uses Invoke-WebRequest, which
-        # is cross-platform, but the bulk of API assertions go through curl.exe.
-        # Also unverified here: whether the "/system/yt-dlp" and platform "detect"
-        # endpoints behave identically under SIMULATE_PARSE=1 on Linux.
+        # test-e2e.ps1 resolves curl via $script:CurlBin (curl.exe on Windows, curl
+        # on Linux) so it runs cross-platform under pwsh.
         run: pwsh -ExecutionPolicy Bypass -File backend/test-e2e.ps1
 
       - name: Upload backend log on failure
