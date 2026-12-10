@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, thumbUrl } from '../api';
 import { toast } from '../hooks/useToast';
 import {
@@ -12,8 +12,6 @@ import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
 import type { DownloadTask, Platform, TaskStatus } from '../types';
 import clsx from 'clsx';
-
-const PAGE_SIZE = 10;
 
 const STATUS_OPTIONS: { value: '' | TaskStatus; label: string }[] = [
   { value: '', label: '全部状态' },
@@ -30,61 +28,101 @@ const PLATFORM_OPTIONS: { value: '' | Platform; label: string }[] = [
 ];
 
 type SortKey = 'created' | 'completed';
+const PAGE_SIZE = 10;
 
 export function History() {
   const [items, setItems] = useState<DownloadTask[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [status, setStatus] = useState<'' | TaskStatus>('');
   const [platform, setPlatform] = useState<'' | Platform>('');
   const [sortBy, setSortBy] = useState<SortKey>('created');
   const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<DownloadTask | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkConfirm, setBulkConfirm] = useState<
+    | { label: string; ids?: string[]; status?: string }
+    | null
+  >(null);
+  const [bulkDeleteFile, setBulkDeleteFile] = useState(false);
 
-  const refresh = async () => {
-    setLoading(true);
+  // selection is page-scoped; clear it whenever the visible page changes
+  useEffect(() => {
+    setSelected(new Set());
+  }, [page, status, platform, debouncedSearch, sortBy]);
+
+  const allSelected = items.length > 0 && items.every((t) => selected.has(t.id));
+  const toggleAll = () =>
+    setSelected(allSelected ? new Set() : new Set(items.map((t) => t.id)));
+  const toggleOne = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+
+  const runBulkDelete = async () => {
+    if (!bulkConfirm) return;
     try {
-      const { items } = await api.listTasks({ limit: 500 });
+      const r = await api.bulkDelete({
+        ids: bulkConfirm.ids,
+        status: bulkConfirm.status,
+        deleteFile: bulkDeleteFile,
+      });
+      toast('success', `已删除 ${r.deleted} 条记录${bulkDeleteFile ? '（含文件）' : ''}`);
+    } catch (err: any) {
+      toast('error', err.message ?? '批量删除失败');
+    }
+    setBulkConfirm(null);
+    setBulkDeleteFile(false);
+    setSelected(new Set());
+    load();
+  };
+
+  // debounce search input → server query
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(id);
+  }, [search]);
+
+  // any filter/sort change resets to page 1
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, status, platform, sortBy]);
+
+  const load = useCallback(async () => {
+    try {
+      const { items, total } = await api.listTasks({
+        status: status || undefined,
+        platform: platform || undefined,
+        search: debouncedSearch || undefined,
+        orderBy: sortBy === 'completed' ? 'completed_at' : 'created_at',
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+      });
       setItems(items);
+      setTotal(total);
     } finally {
       setLoading(false);
     }
-  };
+  }, [status, platform, debouncedSearch, sortBy, page]);
 
   useEffect(() => {
-    refresh();
-    const id = setInterval(refresh, 10000);
+    load();
+    const id = setInterval(load, 10000);
     return () => clearInterval(id);
-  }, []);
+  }, [load]);
 
-  const filtered = useMemo(() => {
-    let list = items;
-    if (status) list = list.filter((t) => t.status === status);
-    if (platform) list = list.filter((t) => t.platform === platform);
-    if (search) {
-      const s = search.toLowerCase();
-      list = list.filter(
-        (t) =>
-          t.title.toLowerCase().includes(s) ||
-          t.url.toLowerCase().includes(s)
-      );
-    }
-    return list.sort((a, b) => {
-      const av = sortBy === 'completed' ? (a.completedAt ?? a.createdAt) : a.createdAt;
-      const bv = sortBy === 'completed' ? (b.completedAt ?? b.createdAt) : b.createdAt;
-      return bv - av;
-    });
-  }, [items, status, platform, search, sortBy]);
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const cur = Math.min(page, pageCount);
-  const pageRows = filtered.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE);
 
   const handleRemove = async (task: DownloadTask, deleteFile = false) => {
     try {
       await api.remove(task.id, deleteFile);
       toast('success', deleteFile ? '任务和文件已删除' : '已删除');
-      refresh();
+      load();
     } catch (err: any) {
       toast('error', err.message ?? '删除失败');
     }
@@ -105,10 +143,7 @@ export function History() {
           <label className="label">搜索</label>
           <input
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="按标题或 URL 搜索..."
             className="input"
           />
@@ -118,10 +153,7 @@ export function History() {
           <select
             className="input"
             value={platform}
-            onChange={(e) => {
-              setPlatform(e.target.value as '' | Platform);
-              setPage(1);
-            }}
+            onChange={(e) => setPlatform(e.target.value as '' | Platform)}
           >
             {PLATFORM_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -135,10 +167,7 @@ export function History() {
           <select
             className="input"
             value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as '' | TaskStatus);
-              setPage(1);
-            }}
+            onChange={(e) => setStatus(e.target.value as '' | TaskStatus)}
           >
             {STATUS_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -156,10 +185,7 @@ export function History() {
                 ? 'bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300'
                 : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             )}
-            onClick={() => {
-              setSortBy('created');
-              setPage(1);
-            }}
+            onClick={() => setSortBy('created')}
           >
             按创建时间
           </button>
@@ -170,15 +196,55 @@ export function History() {
                 ? 'bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300'
                 : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             )}
-            onClick={() => {
-              setSortBy('completed');
-              setPage(1);
-            }}
+            onClick={() => setSortBy('completed')}
           >
             按完成时间
           </button>
-          <span className="ml-auto text-xs">{filtered.length} 条记录</span>
+          <span className="ml-auto text-xs">{total} 条记录</span>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <a
+          className="btn-secondary text-xs !py-1.5 !px-3"
+          href={api.exportUrl('csv', { status: status || undefined, platform: platform || undefined, search: debouncedSearch || undefined })}
+          download
+        >
+          📄 导出 CSV
+        </a>
+        <a
+          className="btn-secondary text-xs !py-1.5 !px-3"
+          href={api.exportUrl('json', { status: status || undefined, platform: platform || undefined, search: debouncedSearch || undefined })}
+          download
+        >
+          🗂 导出 JSON
+        </a>
+        <span className="flex-1" />
+        <button
+          className="btn-ghost text-xs !py-1.5 !px-3 text-red-600 dark:text-red-400"
+          onClick={() => setBulkConfirm({ label: '所有「已完成」任务', status: 'completed' })}
+        >
+          🧹 清除已完成
+        </button>
+        <button
+          className="btn-ghost text-xs !py-1.5 !px-3 text-red-600 dark:text-red-400"
+          onClick={() => setBulkConfirm({ label: '所有「失败」任务', status: 'failed' })}
+        >
+          🧹 清除失败
+        </button>
+        {selected.size > 0 && (
+          <button
+            className="btn-danger text-xs !py-1.5 !px-3"
+            onClick={() =>
+              setBulkConfirm({
+                label: `选中的 ${selected.size} 条记录`,
+                ids: [...selected],
+              })
+            }
+          >
+            🗑 删除选中 ({selected.size})
+          </button>
+        )}
       </div>
 
       <div className="card overflow-hidden">
@@ -187,6 +253,14 @@ export function History() {
           <table className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase text-slate-500 dark:text-slate-400">
               <tr>
+                <th className="w-10 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    className="accent-brand-600 w-4 h-4"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                  />
+                </th>
                 <th className="text-left px-4 py-3">视频</th>
                 <th className="text-left px-4 py-3">平台</th>
                 <th className="text-left px-4 py-3">大小</th>
@@ -198,20 +272,28 @@ export function History() {
             <tbody>
               {loading && (
                 <tr>
-                  <td colSpan={6} className="text-center py-12 text-slate-400">
+                  <td colSpan={7} className="text-center py-12 text-slate-400">
                     加载中...
                   </td>
                 </tr>
               )}
-              {!loading && filtered.length === 0 && (
+              {!loading && items.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="text-center py-12 text-slate-400">
+                  <td colSpan={7} className="text-center py-12 text-slate-400">
                     暂无记录
                   </td>
                 </tr>
               )}
-              {pageRows.map((t) => (
+              {items.map((t) => (
                 <tr key={t.id} className="table-row">
+                  <td className="px-4 py-3">
+                    <input
+                      type="checkbox"
+                      className="accent-brand-600 w-4 h-4"
+                      checked={selected.has(t.id)}
+                      onChange={() => toggleOne(t.id)}
+                    />
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       {t.thumbnail ? (
@@ -270,7 +352,7 @@ export function History() {
         </div>
         {/* Mobile cards */}
         <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-          {pageRows.map((t) => (
+          {items.map((t) => (
             <div key={t.id} className="p-3 flex gap-3">
               {t.thumbnail ? (
                 <img
@@ -303,7 +385,7 @@ export function History() {
               </button>
             </div>
           ))}
-          {!loading && filtered.length === 0 && (
+          {!loading && items.length === 0 && (
             <div className="text-center py-12 text-slate-400">暂无记录</div>
           )}
         </div>
@@ -312,7 +394,7 @@ export function History() {
       <Pagination
         page={cur}
         pageCount={pageCount}
-        total={filtered.length}
+        total={total}
         pageSize={PAGE_SIZE}
         onChange={(p) => {
           setPage(p);
@@ -350,6 +432,35 @@ export function History() {
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
           「仅删除记录」仅从历史中移除，<strong>不会</strong>影响实际视频文件。
         </p>
+      </Modal>
+
+      <Modal
+        open={!!bulkConfirm}
+        onClose={() => setBulkConfirm(null)}
+        title="批量删除"
+        footer={
+          <>
+            <button className="btn-secondary" onClick={() => setBulkConfirm(null)}>
+              取消
+            </button>
+            <button className="btn-danger" onClick={runBulkDelete}>
+              确认删除
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm">
+          确定要删除 <strong>{bulkConfirm?.label}</strong> 吗？此操作不可撤销。
+        </p>
+        <label className="flex items-center gap-2 mt-3 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            className="accent-brand-600 w-4 h-4"
+            checked={bulkDeleteFile}
+            onChange={(e) => setBulkDeleteFile(e.target.checked)}
+          />
+          同时删除已下载的视频文件
+        </label>
       </Modal>
     </div>
   );

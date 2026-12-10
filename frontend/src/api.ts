@@ -79,12 +79,13 @@ export const api = {
     ),
 
   listTasks: (
-    params: { status?: string; platform?: string; search?: string; limit?: number; offset?: number } = {}
+    params: { status?: string; platform?: string; search?: string; limit?: number; offset?: number; orderBy?: string } = {}
   ) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set('status', params.status);
     if (params.platform) qs.set('platform', params.platform);
     if (params.search) qs.set('search', params.search);
+    if (params.orderBy) qs.set('orderBy', params.orderBy);
     if (params.limit != null) qs.set('limit', String(params.limit));
     if (params.offset != null) qs.set('offset', String(params.offset));
     const q = qs.toString();
@@ -93,6 +94,22 @@ export const api = {
       `/tasks${q ? '?' + q : ''}`
     );
   },
+  bulkDelete: (opts: { ids?: string[]; status?: string; deleteFile?: boolean }) =>
+    request<{ deleted: number; total: number }>('POST', '/tasks/bulk-delete', opts),
+
+  exportUrl: (
+    format: 'csv' | 'json',
+    filters: { status?: string; platform?: string; search?: string } = {}
+  ) => {
+    const qs = new URLSearchParams({ format });
+    if (filters.status) qs.set('status', filters.status);
+    if (filters.platform) qs.set('platform', filters.platform);
+    if (filters.search) qs.set('search', filters.search);
+    const token = getAuthToken();
+    if (token) qs.set('token', token);
+    return `${BASE}/tasks/export?${qs.toString()}`;
+  },
+
   getTask: (id: string) => request<DownloadTask>('GET', `/tasks/${id}`),
   createTask: (url: string, quality: VideoQuality, format: VideoFormat) =>
     request<DownloadTask>('POST', '/tasks', { url, quality, format }),
@@ -138,7 +155,11 @@ export const api = {
  * image CDNs on behalf of the browser, with disk caching).
  */
 export function thumbUrl(remote?: string | null): string {
-  return remote ? `${BASE}/thumb?url=${encodeURIComponent(remote)}` : '';
+  if (!remote) return '';
+  // img tags cannot send Authorization headers, so pass the token as query
+  const token = getAuthToken();
+  const sep = token ? `&token=${encodeURIComponent(token)}` : '';
+  return `${BASE}/thumb?url=${encodeURIComponent(remote)}${sep}`;
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   getAllSettings,
   setSetting,
   countTasks,
+  getTasksByStatuses,
 } from '../services/database';
 import { getDownloadManager } from '../services/downloadManager';
 import { getDashboardStats } from '../services/dashboard';
@@ -122,7 +123,10 @@ apiRouter.get('/tasks', (req: Request, res: Response) => {
   const rawOffset = req.query.offset ? parseInt(String(req.query.offset), 10) : 0;
   const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 1000) : 200;
   const offset = Number.isFinite(rawOffset) ? Math.max(rawOffset, 0) : 0;
-  const items = listTasks({ status, platform, search, limit, offset });
+  const orderBy = ['created_at', 'completed_at', 'updated_at'].includes(String(req.query.orderBy))
+    ? (String(req.query.orderBy) as 'created_at' | 'completed_at' | 'updated_at')
+    : undefined;
+  const items = listTasks({ status, platform, search, limit, offset, orderBy });
   const total = countTasks({ status, platform, search });
   ok(res, { items, total });
 });
@@ -159,6 +163,64 @@ apiRouter.post('/tasks/:id/retry', (req: Request, res: Response) => {
   if (!ok2) return fail(res, 'INVALID_STATE', '当前状态不支持重试', 409);
   const t = getTask(req.params.id);
   ok(res, t);
+});
+
+apiRouter.post('/tasks/bulk-delete', (req: Request, res: Response) => {
+  const body = (req.body ?? {}) as { ids?: unknown; status?: unknown; deleteFile?: unknown };
+  const deleteFile = body.deleteFile === true;
+  let targets: DownloadTask[] = [];
+  if (Array.isArray(body.ids) && body.ids.length) {
+    targets = body.ids
+      .slice(0, 1000)
+      .map((id) => getTask(String(id)))
+      .filter((t): t is DownloadTask => !!t);
+  } else if (
+    typeof body.status === 'string' &&
+    ['completed', 'failed', 'cancelled'].includes(body.status)
+  ) {
+    targets = getTasksByStatuses([body.status]);
+  } else {
+    return fail(res, 'INVALID_INPUT', '需要 ids 数组或 status 过滤条件');
+  }
+  let deleted = 0;
+  for (const t of targets) {
+    if (getDownloadManager().remove(t.id, deleteFile)) deleted++;
+  }
+  ok(res, { deleted, total: targets.length });
+});
+
+apiRouter.get('/tasks/export', (req: Request, res: Response) => {
+  const format = req.query.format === 'csv' ? 'csv' : 'json';
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  const platform = typeof req.query.platform === 'string' ? req.query.platform : undefined;
+  const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+  const tasks = listTasks({ status, platform, search, limit: 10000, offset: 0 });
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  if (format === 'json') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="history-${stamp}.json"`);
+    return res.send(JSON.stringify(tasks, null, 2));
+  }
+  const esc = (v: unknown) => {
+    const s = v == null ? '' : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = [
+    'id', 'title', 'platform', 'url', 'quality', 'format', 'status',
+    'progress', 'total_bytes', 'file_path', 'error_message', 'created_at', 'completed_at',
+  ];
+  const lines = [header.join(',')];
+  for (const t of tasks) {
+    lines.push([
+      t.id, t.title, t.platform, t.url, t.quality, t.format, t.status,
+      t.progress, t.totalBytes, t.filePath ?? '', t.errorMessage ?? '',
+      new Date(t.createdAt).toISOString(),
+      t.completedAt ? new Date(t.completedAt).toISOString() : '',
+    ].map(esc).join(','));
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="history-${stamp}.csv"`);
+  res.send('\uFEFF' + lines.join('\r\n')); // BOM so Excel opens UTF-8 correctly
 });
 
 apiRouter.delete('/tasks/:id', (req: Request, res: Response) => {

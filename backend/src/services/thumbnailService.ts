@@ -53,6 +53,16 @@ export function validateThumbUrl(raw: string): URL {
     throw new ThumbnailError('INVALID_INPUT', '仅支持 http/https 图片地址');
   }
   const host = u.hostname.toLowerCase();
+  // Defense-in-depth: never allow raw IP literals / localhost-ish hosts
+  if (
+    /^\d+\.\d+\.\d+\.\d+$/.test(host) ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === 'metadata.google.internal' ||
+    /^[0-9a-f:.]*:[0-9a-f:.]*$/.test(host) // ipv6 literals contain ':'
+  ) {
+    throw new ThumbnailError('FORBIDDEN', '图片域名不在允许列表中');
+  }
   const allowed = ALLOWED_HOST_SUFFIXES.some(
     (h) => host === h || host.endsWith('.' + h)
   );
@@ -64,51 +74,75 @@ export function validateThumbUrl(raw: string): URL {
 
 /** Try direct first, then with proxy. Returns true on success. */
 function fetchImageTo(url: string, dest: string, proxy: string): Promise<boolean> {
-  const attempts: string[][] = [];
-  attempts.push(thumbCurlArgs(url, dest)); // direct
-  if (proxy) attempts.push(thumbCurlArgs(url, dest, proxy)); // proxy fallback
+  const proxies: (string | undefined)[] = [''];
+  if (proxy) proxies.push(proxy);
 
   const run = (args: string[]) =>
-    new Promise<boolean>((resolve) => {
+    new Promise<{ code: number; redirect: string }>((resolve) => {
       let child: ReturnType<typeof spawn>;
       try {
         child = spawn('curl', args, {
-          stdio: ['ignore', 'ignore', 'ignore'],
+          stdio: ['ignore', 'pipe', 'ignore'],
         });
       } catch {
-        resolve(false);
+        resolve({ code: -1, redirect: '' });
         return;
       }
+      let out = '';
+      child.stdout?.on('data', (d) => (out += String(d)));
       let settled = false;
+      const finish = (v: { code: number; redirect: string }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        // -w output: "<http_code> <redirect_url>"
+        const m = out.trim().match(/^(\d{3})\s*(.*)$/);
+        resolve(m ? { code: Number(m[1]), redirect: m[2].trim() } : { code: -1, redirect: '' });
+      };
       const timer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          try {
-            child.kill();
-          } catch {}
-          resolve(false);
-        }
+        try {
+          child.kill();
+        } catch {}
+        finish({ code: -1, redirect: '' });
       }, 15000);
-      child.on('error', () => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          resolve(false);
-        }
-      });
-      child.on('close', (code) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          const size = safeSize(dest);
-          resolve(code === 0 && size > 100 && looksLikeImage(dest));
-        }
-      });
+      child.on('error', () => finish({ code: -1, redirect: '' }));
+      child.on('close', () => finish({ code: -1, redirect: '' }));
     });
 
+  const runOnce = async (startUrl: string, pxy?: string) => {
+    // Follow redirects MANUALLY (max 3 hops) re-validating every hop against
+    // the host whitelist — curl -L would follow redirects to arbitrary hosts.
+    let current = startUrl;
+    for (let hop = 0; hop <= 3; hop++) {
+      const r = await run(thumbCurlArgs(current, dest, pxy));
+      if (r.code >= 200 && r.code < 300) {
+        const size = safeSize(dest);
+        return size > 100 && looksLikeImage(dest);
+      }
+      if (r.code >= 300 && r.code < 400 && r.redirect) {
+        let next: URL;
+        try {
+          next = new URL(r.redirect, current);
+        } catch {
+          return false;
+        }
+        try {
+          validateThumbUrl(next.toString()); // re-check whitelist on every hop
+        } catch {
+          return false;
+        }
+        if (hop === 3) return false;
+        current = next.toString();
+        continue;
+      }
+      return false;
+    }
+    return false;
+  };
+
   return (async () => {
-    for (const args of attempts) {
-      if (await run(args)) return true;
+    for (const pxy of proxies) {
+      if (await runOnce(url, pxy || undefined)) return true;
       safeUnlink(dest);
     }
     return false;
@@ -116,7 +150,8 @@ function fetchImageTo(url: string, dest: string, proxy: string): Promise<boolean
 }
 
 function thumbCurlArgs(url: string, dest: string, proxy?: string): string[] {
-  const args = ['-sL', '--fail', '--max-time', '12', '--max-filesize', String(MAX_IMAGE_BYTES)];
+  // NOTE: no -L here; redirects are followed manually with revalidation
+  const args = ['-s', '--max-time', '12', '--max-filesize', String(MAX_IMAGE_BYTES), '-w', '%{http_code} %{redirect_url}'];
   if (proxy) args.push('-x', proxy);
   args.push('-o', dest, url);
   return args;
