@@ -14,20 +14,22 @@ import { StatusBadge } from '../components/StatusBadge';
 import { ProgressBar } from '../components/ProgressBar';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
+import { useI18n } from '../i18n';
 import type { DownloadTask, TaskStatus } from '../types';
 import clsx from 'clsx';
 
 const PAGE_SIZE = 10;
 
-const FILTERS: { value: 'all' | TaskStatus; label: string }[] = [
-  { value: 'all', label: '全部' },
-  { value: 'downloading', label: '下载中' },
-  { value: 'waiting', label: '等待中' },
-  { value: 'paused', label: '已暂停' },
-  { value: 'failed', label: '失败' },
+const FILTERS: ('all' | TaskStatus)[] = [
+  'all',
+  'downloading',
+  'waiting',
+  'paused',
+  'failed',
 ];
 
 export function Downloads() {
+  const { t: tr } = useI18n();
   const { tasks, refresh, remove, upsert } = useTasks();
   const [filter, setFilter] = useState<'all' | TaskStatus>('all');
   const [page, setPage] = useState(1);
@@ -84,9 +86,9 @@ export function Downloads() {
     <div className="space-y-4">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">下载任务</h2>
+          <h2 className="text-2xl font-bold tracking-tight">{tr('dl.title')}</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            管理所有正在下载、等待、暂停与失败的任务
+            {tr('dl.sub')}
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5 items-center">
@@ -95,7 +97,7 @@ export function Downloads() {
               className="btn-ghost text-xs !py-1.5 !px-3 text-red-600 dark:text-red-400"
               onClick={() => setBulkClear('completed')}
             >
-              🧹 清除已完成
+              🧹 {tr('dl.clearDone')}
             </button>
           )}
           {(counts.failed ?? 0) > 0 && (
@@ -103,30 +105,30 @@ export function Downloads() {
               className="btn-ghost text-xs !py-1.5 !px-3 text-red-600 dark:text-red-400"
               onClick={() => setBulkClear('failed')}
             >
-              🧹 清除失败
+              🧹 {tr('dl.clearFailed')}
             </button>
           )}
-          {FILTERS.map((f) => (
+          {FILTERS.map((fv) => (
             <button
-              key={f.value}
+              key={fv}
               onClick={() => {
-                setFilter(f.value);
+                setFilter(fv);
                 setPage(1);
               }}
               className={clsx(
                 'px-3 py-1.5 rounded-lg text-xs font-medium transition',
-                filter === f.value
+                filter === fv
                   ? 'bg-brand-600 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               )}
             >
-              {f.label}
+              {fv === 'all' ? tr('filter.all') : tr(`st.${fv}`)}
               <span className="ml-1.5 opacity-70">
-                {f.value === 'all'
+                {fv === 'all'
                   ? counts.all ?? 0
-                  : f.value === 'downloading'
+                  : fv === 'downloading'
                   ? (counts.downloading ?? 0) + (counts.parsing ?? 0)
-                  : counts[f.value] ?? 0}
+                  : counts[fv] ?? 0}
               </span>
             </button>
           ))}
@@ -137,9 +139,9 @@ export function Downloads() {
         {filtered.length === 0 && (
           <div className="card p-12 text-center">
             <div className="text-5xl mb-3">📭</div>
-            <div className="font-medium">暂无任务</div>
+            <div className="font-medium">{tr('dl.empty')}</div>
             <div className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              前往首页粘贴视频链接开始下载
+              {tr('dl.emptyHint')}
             </div>
           </div>
         )}
@@ -167,14 +169,14 @@ export function Downloads() {
       <Modal
         open={!!confirmRemove}
         onClose={() => setConfirmRemove(null)}
-        title="删除任务"
+        title={tr('dl.delTitle')}
         footer={
           <>
             <button
               className="btn-secondary"
               onClick={() => setConfirmRemove(null)}
             >
-              取消
+              {tr('common.cancel')}
             </button>
             <button
               className="btn-danger"
@@ -190,7 +192,7 @@ export function Downloads() {
                 setConfirmRemove(null);
               }}
             >
-              仅删除任务
+              {tr('dl.delKeepFile')}
             </button>
             <button
               className="btn-danger"
@@ -206,43 +208,35 @@ export function Downloads() {
                 setConfirmRemove(null);
               }}
             >
-              删除任务和文件
+              {tr('dl.delWithFile')}
             </button>
           </>
         }
       >
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          请选择删除方式：
+          {tr('dl.delHint')}
         </p>
-        <ul className="mt-3 text-sm space-y-2 list-disc list-inside text-slate-700 dark:text-slate-300">
-          <li>
-            <strong>仅删除任务</strong>：仅从列表移除，保留本地文件。
-          </li>
-          <li>
-            <strong>删除任务和文件</strong>：同时删除已下载的视频文件。
-          </li>
-        </ul>
       </Modal>
 
       <Modal
         open={!!bulkClear}
         onClose={() => setBulkClear(null)}
-        title="批量清除"
+        title={tr('dl.clearTitle')}
         footer={
           <>
             <button className="btn-secondary" onClick={() => setBulkClear(null)}>
-              取消
+              {tr('common.cancel')}
             </button>
             <button className="btn-danger" onClick={runBulkClear}>
-              确认清除
+              {tr('dl.clearConfirm')}
             </button>
           </>
         }
       >
         <p className="text-sm">
-          确定要清除所有
-          <strong>{bulkClear === 'completed' ? '「已完成」' : '「失败」'}</strong>
-          任务吗？仅从列表移除记录，<strong>不会</strong>删除已下载的视频文件。
+          {tr('dl.clearHint', {
+            s: bulkClear === 'completed' ? tr('st.completed') : tr('st.failed'),
+          })}
         </p>
       </Modal>
     </div>
@@ -263,6 +257,7 @@ function TaskRow({
   onRemove: () => void;
 }) {
   const isLive = task.status === 'downloading' || task.status === 'parsing';
+  const { t: tr } = useI18n();
   return (
     <div className="card p-4 sm:p-5 animate-fade-in">
       <div className="flex gap-4">
@@ -300,7 +295,7 @@ function TaskRow({
                     className="badge bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
                     title={task.errorMessage}
                   >
-                    ↻ 自动重试 #{task.retryCount}
+                    ↻ {tr('dl.retryBadge', { n: task.retryCount ?? 0 })}
                   </span>
                 )}
                 <span className="badge bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
@@ -338,19 +333,19 @@ function TaskRow({
           {isLive && (
             <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-400">
               <span>
-                <span className="text-slate-400">速度</span>{' '}
+                <span className="text-slate-400">{tr('dl.speed')}</span>{' '}
                 <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
                   {formatSpeed(task.speed)}
                 </span>
               </span>
               <span>
-                <span className="text-slate-400">已下载</span>{' '}
+                <span className="text-slate-400">{tr('dl.downloaded')}</span>{' '}
                 <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
                   {formatBytes(task.downloadedBytes)}
                 </span>
               </span>
               <span>
-                <span className="text-slate-400">剩余</span>{' '}
+                <span className="text-slate-400">{tr('dl.eta')}</span>{' '}
                 <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
                   {formatEta(task.eta)}
                 </span>
@@ -376,7 +371,7 @@ function TaskRow({
                 className="btn-secondary text-xs !py-1.5 !px-3"
                 onClick={() => onAction(() => api.pause(task.id), '暂停失败', '已暂停')}
               >
-                ⏸️ 暂停
+                ⏸️ {tr('dl.pause')}
               </button>
             ) : null}
             {(task.status === 'paused' || task.status === 'failed' || task.status === 'cancelled') && (
@@ -393,7 +388,7 @@ function TaskRow({
                   )
                 }
               >
-                ▶️ {task.status === 'failed' || task.status === 'cancelled' ? '重试' : '继续'}
+                ▶️ {task.status === 'failed' || task.status === 'cancelled' ? tr('dl.retry') : tr('dl.resume')}
               </button>
             )}
             {task.status !== 'completed' && (
@@ -401,7 +396,7 @@ function TaskRow({
                 className="btn-ghost text-xs !py-1.5 !px-3"
                 onClick={() => onAction(() => api.cancel(task.id), '取消失败', '已取消')}
               >
-                ❌ 取消
+                ❌ {tr('common.cancel')}
               </button>
             )}
             {task.filePath && (
@@ -417,7 +412,7 @@ function TaskRow({
                     }
                   }}
                 >
-                  📂 打开文件夹
+                  📂 {tr('dl.openFolder')}
                 </button>
                 <button
                   className="btn-ghost text-xs !py-1.5 !px-3"
@@ -428,7 +423,7 @@ function TaskRow({
                       .catch(() => toast('info', task.filePath!));
                   }}
                 >
-                  📋 复制路径
+                  📋 {tr('dl.copyPath')}
                 </button>
               </>
             )}
@@ -436,7 +431,7 @@ function TaskRow({
               className="btn-ghost text-xs !py-1.5 !px-3 ml-auto text-red-600 dark:text-red-400"
               onClick={onRemove}
             >
-              🗑 删除
+              🗑 {tr('common.delete')}
             </button>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { useI18n } from '../i18n';
 
 interface PaginationProps {
   /** 当前页（1 起） */
@@ -35,6 +36,7 @@ export function Pagination({
 }: PaginationProps) {
   if (pageCount <= 1) return null;
 
+  const { t } = useI18n();
   const from = (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
 
@@ -47,7 +49,7 @@ export function Pagination({
   return (
     <div className="flex items-center justify-between gap-3 flex-wrap px-1">
       <span className="text-xs text-slate-500 dark:text-slate-400">
-        第 {from}-{to} 条，共 {total} 条
+        {t('his.pager', { a: from, b: to, n: total })}
       </span>
       <div className="flex items-center gap-1.5">
         <button

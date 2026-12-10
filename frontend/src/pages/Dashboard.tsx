@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 import { api, thumbUrl } from '../api';
 import { formatBytes, PLATFORM_NAMES, formatTime } from '../lib/utils';
 import { StatusBadge } from '../components/StatusBadge';
@@ -41,6 +42,7 @@ function StatCard({
 }
 
 export function Dashboard() {
+  const { t: tr, lang } = useI18n();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [days, setDays] = useState(30);
@@ -81,32 +83,32 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">Dashboard</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{tr('dash.title')}</h2>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          实时数据统计与下载概览
+          {tr('dash.sub')}
         </p>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-        <StatCard title="今日任务" value={stats.todayTasks} icon="📋" color="brand" />
-        <StatCard title="已完成" value={stats.todayCompleted} icon="✅" color="emerald" />
-        <StatCard title="下载中" value={stats.todayDownloading} icon="⬇️" color="brand" />
-        <StatCard title="失败" value={stats.todayFailed} icon="❌" color="red" />
+        <StatCard title={tr('dash.todayTasks')} value={stats.todayTasks} icon="📋" color="brand" />
+        <StatCard title={tr('dash.todayDone')} value={stats.todayCompleted} icon="✅" color="emerald" />
+        <StatCard title={tr('dash.todayActive')} value={stats.todayDownloading} icon="⬇️" color="brand" />
+        <StatCard title={tr('dash.todayFailed')} value={stats.todayFailed} icon="❌" color="red" />
         <StatCard
-          title="累计下载"
+          title={tr('dash.totalBytes')}
           value={formatBytes(stats.totalDownloaded)}
           icon="💾"
           color="brand"
         />
-        <StatCard title="累计任务" value={stats.totalTasks} icon="📊" color="slate" />
+        <StatCard title={tr('dash.totalTasks')} value={stats.totalTasks} icon="📊" color="slate" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Success rate */}
         <div className="card p-5">
           <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">
-            总体成功率
+            {tr('dash.successRate')}
           </div>
           <div>
             <div className="text-5xl font-bold bg-gradient-to-br from-emerald-500 to-emerald-700 bg-clip-text text-transparent">
@@ -119,7 +121,7 @@ export function Dashboard() {
                 size="lg"
               />
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-                基于全部 {stats.totalTasks} 条任务记录
+                {tr('dash.successHint', { n: stats.totalTasks })}
               </div>
             </div>
           </div>
@@ -130,7 +132,7 @@ export function Dashboard() {
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <div className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                最近 {days} 天下载趋势
+                {tr('dash.trend', { n: days })}
               </div>
               <div className="flex gap-1">
                 {[7, 30, 90].map((n) => (
@@ -144,13 +146,13 @@ export function Dashboard() {
                     )}
                     onClick={() => setDays(n)}
                   >
-                    {n}天
+                    {tr('dash.dayUnit', { n })}
                   </button>
                 ))}
               </div>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
-              总计 {stats.dailyDownloads.reduce((a, b) => a + b.count, 0)} 个任务
+              {tr('dash.trendTotal', { n: stats.dailyDownloads.reduce((a, b) => a + b.count, 0) })}
             </div>
           </div>
           <div className="flex items-end gap-1.5 h-32">

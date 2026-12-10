@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSettings } from '../hooks/useSettings';
 import { useTheme } from '../hooks/useTheme';
 import { isDesktopNotifyOn as isDesktopOn, setDesktopNotify } from '../hooks/useNotify';
+import { useI18n } from '../i18n';
 import { api } from '../api';
 import { toast } from '../hooks/useToast';
 import { formatBytes } from '../lib/utils';
@@ -24,6 +25,7 @@ const FORMAT_OPTIONS: VideoFormat[] = ['mp4', 'webm', 'mkv', 'mp3', 'm4a'];
 const CONCURRENT_OPTIONS = [1, 2, 3, 5, 10];
 
 export function Settings() {
+  const { t: tr } = useI18n();
   const { settings, update, loading } = useSettings();
   const { theme, setTheme } = useTheme();
   const [draft, setDraft] = useState(settings);
@@ -101,14 +103,14 @@ export function Settings() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">设置</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{tr('set.title')}</h2>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          配置下载行为、外观与系统参数
+          {tr('set.sub')}
         </p>
       </div>
 
       {/* Download */}
-      <Section title="下载设置" icon="⬇️">
+      <Section title={tr('set.secDownload')} icon="⬇️">
         <Row label="默认下载质量">
           <select
             className="input max-w-xs"
@@ -193,7 +195,7 @@ export function Settings() {
       </Section>
 
       {/* Network */}
-      <Section title="网络设置" icon="🌐">
+      <Section title={tr('set.secNetwork')} icon="🌐">
         <Row
           label="最大下载速度"
           hint="0 表示不限速（字节/秒）"
@@ -251,7 +253,7 @@ export function Settings() {
       </Section>
 
       {/* Notifications */}
-      <Section title="通知设置" icon="🔔">
+      <Section title={tr('set.secNotify')} icon="🔔">
         <Row label="桌面通知" hint="任务完成/失败时显示浏览器系统通知（需浏览器授权）">
           <button
             className={isDesktopOn() ? 'btn-primary text-sm' : 'btn-secondary text-sm'}
@@ -287,7 +289,7 @@ export function Settings() {
       </Section>
 
       {/* Appearance */}
-      <Section title="外观" icon="🎨">
+      <Section title={tr('set.secAppearance')} icon="🎨">
         <Row label="主题模式">
           <div className="flex gap-2">
             {(['light', 'dark', 'system'] as const).map((t) => (
@@ -311,7 +313,7 @@ export function Settings() {
       </Section>
 
       {/* Download engine (yt-dlp) */}
-      <Section title="下载引擎" icon="🧰">
+      <Section title={tr('set.secEngine')} icon="🧰">
         <Row label="yt-dlp 版本" hint="YouTube 等平台适配频繁更新，建议保持最新版">
           <div className="flex items-center gap-2">
             <span className="text-sm font-mono">{ytdlpVersion ?? '未检测到'}</span>
@@ -334,7 +336,7 @@ export function Settings() {
       </Section>
 
       {/* System */}
-      <Section title="系统" icon="⚙️">
+      <Section title={tr('set.secSystem')} icon="⚙️">
         <Row label="当前版本">
           <span className="text-sm font-mono">v1.2.0</span>
         </Row>
@@ -382,10 +384,10 @@ export function Settings() {
           onClick={() => setDraft(settings)}
           disabled={saving}
         >
-          放弃修改
+          {tr('set.discard')}
         </button>
         <button className="btn-primary" onClick={save} disabled={saving}>
-          {saving ? '保存中...' : '保存设置'}
+          {saving ? tr('set.saving') : tr('set.save')}
         </button>
       </div>
     </div>

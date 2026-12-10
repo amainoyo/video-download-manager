@@ -1,8 +1,10 @@
-import { STATUS_LABELS, STATUS_STYLES } from '../lib/utils';
+import { STATUS_STYLES } from '../lib/utils';
+import { useI18n } from '../i18n';
 import type { TaskStatus } from '../types';
 import clsx from 'clsx';
 
 export function StatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
+  const { t } = useI18n();
   const isLive = status === 'downloading' || status === 'parsing';
   return (
     <span className={clsx('badge', STATUS_STYLES[status], className)}>
@@ -12,7 +14,7 @@ export function StatusBadge({ status, className }: { status: TaskStatus; classNa
           <span className="relative inline-flex h-2 w-2 rounded-full bg-current" />
         </span>
       )}
-      {STATUS_LABELS[status]}
+      {t(`st.${status}`)}
     </span>
   );
 }

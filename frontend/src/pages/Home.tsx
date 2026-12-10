@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, thumbUrl } from '../api';
 import { toast } from '../hooks/useToast';
 import { useSettings } from '../hooks/useSettings';
+import { useI18n } from '../i18n';
 import {
   PLATFORM_NAMES,
   PLATFORM_COLORS,
@@ -15,6 +16,7 @@ import clsx from 'clsx';
 
 export function Home() {
   const navigate = useNavigate();
+  const { t: tr } = useI18n();
   const { settings } = useSettings();
   const [url, setUrl] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -182,12 +184,17 @@ export function Home() {
     <div className="space-y-6">
       <div className="text-center space-y-3 pt-6 sm:pt-12">
         <h2 className="text-3xl sm:text-5xl font-bold tracking-tight bg-gradient-to-br from-brand-600 to-brand-400 bg-clip-text text-transparent">
-          统一管理网络视频下载
+          {tr('home.hero.title')}
         </h2>
         <p className="text-slate-600 dark:text-slate-400 max-w-2xl mx-auto text-sm sm:text-base">
-          支持 YouTube · Bilibili · Vimeo · X · TikTok · Instagram 等公开视频资源。
-          <br />
-          仅处理用户拥有下载权限的公开内容。
+          {tr('home.hero.sub')
+            .split('\n')
+            .map((line, i) => (
+              <span key={i}>
+                {i > 0 && <br />}
+                {line}
+              </span>
+            ))}
         </p>
       </div>
 
@@ -210,7 +217,7 @@ export function Home() {
               <input
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                placeholder="粘贴视频链接，例如 https://www.youtube.com/watch?v=..."
+                placeholder={tr('home.input.placeholder')}
                 className="input sm:!py-3.5"
                 disabled={parsing}
               />
@@ -223,12 +230,12 @@ export function Home() {
               {parsing ? (
                 <>
                   <span className="animate-spin">⟳</span>
-                  解析中
+                  {tr('home.parsing')}
                 </>
               ) : (
                 <>
                   <span>✨</span>
-                  解析视频
+                  {tr('home.parse')}
                 </>
               )}
             </button>
@@ -237,24 +244,23 @@ export function Home() {
               disabled={parsingPl || parsing}
               onClick={parsePlaylistUrl}
               className="btn-secondary sm:!px-4"
-              title="将歌单/合集中的所有视频解析后批量加入队列"
             >
               {parsingPl ? (
                 <>
                   <span className="animate-spin">⟳</span>
-                  解析歌单中
+                  {tr('home.parsingPl')}
                 </>
               ) : (
                 <>
                   <span>📃</span>
-                  解析歌单
+                  {tr('home.parsePlaylist')}
                 </>
               )}
             </button>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 px-2 py-1.5 flex items-center gap-1.5">
             <span>📥</span>
-            也可以将视频链接拖拽到此区域
+            {tr('home.dragHint')}
           </p>
         </form>
 
@@ -276,21 +282,9 @@ export function Home() {
         {/* Recent quick help */}
         <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-3">
           {[
-            {
-              title: '批量下载',
-              icon: '📋',
-              desc: '支持同时添加多个任务，并发数量可配置',
-            },
-            {
-              title: '断点续传',
-              icon: '🔁',
-              desc: '服务重启后自动恢复下载任务进度',
-            },
-            {
-              title: '数据安全',
-              icon: '🔒',
-              desc: '仅下载公开资源，本地存储，隐私优先',
-            },
+            { title: tr('home.quick1'), icon: '📋', desc: tr('home.quick1d') },
+            { title: tr('home.quick2'), icon: '🔁', desc: tr('home.quick2d') },
+            { title: tr('home.quick3'), icon: '🔒', desc: tr('home.quick3d') },
           ].map((f) => (
             <div key={f.title} className="card p-4">
               <div className="text-2xl mb-2">{f.icon}</div>
@@ -306,19 +300,19 @@ export function Home() {
       <Modal
         open={showPreview && !!info}
         onClose={() => setShowPreview(false)}
-        title="视频预览"
+        title={tr('home.preview')}
         size="lg"
         footer={
           <>
             <button className="btn-secondary" onClick={() => setShowPreview(false)}>
-              取消
+              {tr('common.cancel')}
             </button>
             <button
               className="btn-primary"
               onClick={addToQueue}
               disabled={creating}
             >
-              {creating ? '加入中...' : '加入下载队列'}
+              {creating ? tr('home.adding') : tr('home.addQueue')}
             </button>
           </>
         }
@@ -365,7 +359,7 @@ export function Home() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
               <div>
-                <label className="label">视频质量</label>
+                <label className="label">{tr('home.quality')}</label>
                 <select
                   className="input"
                   value={quality}
@@ -375,13 +369,13 @@ export function Home() {
                     <option key={`${f.quality}-${f.format}-${idx}`} value={f.quality}>
                       {f.quality.toUpperCase()}
                       {f.filesize ? ` · ${formatBytes(f.filesize)}` : ''}
-                      {f.hasVideo && f.hasAudio ? '' : f.hasAudio ? ' · 仅音频' : ''}
+                      {f.hasVideo && f.hasAudio ? '' : f.hasAudio ? tr('home.audioOnly') : ''}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="label">文件格式</label>
+                <label className="label">{tr('home.format')}</label>
                 <select
                   className="input"
                   value={format}
@@ -402,7 +396,7 @@ export function Home() {
       <Modal
         open={showPlaylist && !!playlist}
         onClose={() => setShowPlaylist(false)}
-        title={`歌单导入 - ${playlist?.title ?? ''}`}
+        title={`${tr('home.plImport')} - ${playlist?.title ?? ''}`}
         size="lg"
         footer={
           <>
@@ -417,23 +411,23 @@ export function Home() {
                 )
               }
             >
-              {playlist && plSel.size === playlist.entries.length ? '全不选' : '全选'}
+              {playlist && plSel.size === playlist.entries.length ? tr('home.plSelNone') : tr('home.plSelAll')}
             </button>
             <button className="btn-secondary" onClick={() => setShowPlaylist(false)}>
-              取消
+              {tr('common.cancel')}
             </button>
             <button
               className="btn-primary"
               onClick={addPlaylistToQueue}
               disabled={addingPl || plSel.size === 0}
             >
-              {addingPl ? '加入中...' : `加入选中 ${plSel.size} 个`}
+              {addingPl ? tr('home.adding') : tr('home.plAdd', { n: plSel.size })}
             </button>
           </>
         }
       >
         <div className="text-xs text-slate-500 dark:text-slate-400 mb-2">
-          将以 {quality.toUpperCase()} / {format.toUpperCase()} 加入下载队列；重复任务会自动跳过。
+          {tr('home.plHint', { q: quality.toUpperCase(), f: format.toUpperCase() })}
         </div>
         <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
           {playlist?.entries.map((e) => (

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, thumbUrl } from '../api';
 import { toast } from '../hooks/useToast';
+import { useI18n } from '../i18n';
 import {
   PLATFORM_NAMES,
   PLATFORM_COLORS,
@@ -13,24 +14,23 @@ import { Pagination } from '../components/Pagination';
 import type { DownloadTask, Platform, TaskStatus } from '../types';
 import clsx from 'clsx';
 
-const STATUS_OPTIONS: { value: '' | TaskStatus; label: string }[] = [
-  { value: '', label: '全部状态' },
-  { value: 'completed', label: '已完成' },
-  { value: 'failed', label: '失败' },
-  { value: 'cancelled', label: '已取消' },
-];
+const STATUS_VALUES: ('' | TaskStatus)[] = ['', 'completed', 'failed', 'cancelled'];
 
-const PLATFORM_OPTIONS: { value: '' | Platform; label: string }[] = [
-  { value: '', label: '全部平台' },
-  ...(['youtube', 'bilibili', 'vimeo', 'x', 'tiktok', 'instagram'] as const).map(
-    (p) => ({ value: p, label: PLATFORM_NAMES[p] })
-  ),
+const PLATFORM_VALUES: ('' | Platform)[] = [
+  '',
+  'youtube',
+  'bilibili',
+  'vimeo',
+  'x',
+  'tiktok',
+  'instagram',
 ];
 
 type SortKey = 'created' | 'completed';
 const PAGE_SIZE = 10;
 
 export function History() {
+  const { t: tr } = useI18n();
   const [items, setItems] = useState<DownloadTask[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -132,52 +132,52 @@ export function History() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">下载历史</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{tr('his.title')}</h2>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          搜索、筛选和清理历史下载记录
+          {tr('his.sub')}
         </p>
       </div>
 
       <div className="card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
         <div className="sm:col-span-2">
-          <label className="label">搜索</label>
+          <label className="label">{tr('his.search')}</label>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="按标题或 URL 搜索..."
+            placeholder={tr('his.searchPh')}
             className="input"
           />
         </div>
         <div>
-          <label className="label">平台</label>
+          <label className="label">{tr('his.colPlatform')}</label>
           <select
             className="input"
             value={platform}
             onChange={(e) => setPlatform(e.target.value as '' | Platform)}
           >
-            {PLATFORM_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
+            {PLATFORM_VALUES.map((v) => (
+              <option key={v} value={v}>
+                {v === '' ? tr('his.allPlatform') : PLATFORM_NAMES[v]}
               </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="label">状态</label>
+          <label className="label">{tr('his.colStatus')}</label>
           <select
             className="input"
             value={status}
             onChange={(e) => setStatus(e.target.value as '' | TaskStatus)}
           >
-            {STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
+            {STATUS_VALUES.map((v) => (
+              <option key={v} value={v}>
+                {v === '' ? tr('his.allStatus') : tr(`st.${v}`)}
               </option>
             ))}
           </select>
         </div>
         <div className="sm:col-span-4 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
-          <span>排序：</span>
+          <span>{tr('his.sort')}</span>
           <button
             className={clsx(
               'px-2.5 py-1 rounded-md text-xs',
@@ -187,7 +187,7 @@ export function History() {
             )}
             onClick={() => setSortBy('created')}
           >
-            按创建时间
+            {tr('his.sortCreated')}
           </button>
           <button
             className={clsx(
@@ -198,9 +198,9 @@ export function History() {
             )}
             onClick={() => setSortBy('completed')}
           >
-            按完成时间
+            {tr('his.sortCompleted')}
           </button>
-          <span className="ml-auto text-xs">{total} 条记录</span>
+          <span className="ml-auto text-xs">{tr('his.records', { n: total })}</span>
         </div>
       </div>
 
@@ -210,27 +210,27 @@ export function History() {
           href={api.exportUrl('csv', { status: status || undefined, platform: platform || undefined, search: debouncedSearch || undefined })}
           download
         >
-          📄 导出 CSV
+          📄 {tr('his.exportCsv')}
         </a>
         <a
           className="btn-secondary text-xs !py-1.5 !px-3"
           href={api.exportUrl('json', { status: status || undefined, platform: platform || undefined, search: debouncedSearch || undefined })}
           download
         >
-          🗂 导出 JSON
+          🗂 {tr('his.exportJson')}
         </a>
         <span className="flex-1" />
         <button
           className="btn-ghost text-xs !py-1.5 !px-3 text-red-600 dark:text-red-400"
-          onClick={() => setBulkConfirm({ label: '所有「已完成」任务', status: 'completed' })}
+          onClick={() => setBulkConfirm({ label: tr('his.allCompleted'), status: 'completed' })}
         >
-          🧹 清除已完成
+          🧹 {tr('his.clearDone')}
         </button>
         <button
           className="btn-ghost text-xs !py-1.5 !px-3 text-red-600 dark:text-red-400"
-          onClick={() => setBulkConfirm({ label: '所有「失败」任务', status: 'failed' })}
+          onClick={() => setBulkConfirm({ label: tr('filter.failed'), status: 'failed' })}
         >
-          🧹 清除失败
+          🧹 {tr('his.clearFailed')}
         </button>
         {selected.size > 0 && (
           <button
@@ -242,7 +242,7 @@ export function History() {
               })
             }
           >
-            🗑 删除选中 ({selected.size})
+            🗑 {tr('his.deleteSel', { n: selected.size })}
           </button>
         )}
       </div>
@@ -261,26 +261,26 @@ export function History() {
                     onChange={toggleAll}
                   />
                 </th>
-                <th className="text-left px-4 py-3">视频</th>
-                <th className="text-left px-4 py-3">平台</th>
-                <th className="text-left px-4 py-3">大小</th>
-                <th className="text-left px-4 py-3">状态</th>
-                <th className="text-left px-4 py-3">时间</th>
-                <th className="text-right px-4 py-3">操作</th>
+                <th className="text-left px-4 py-3">{tr('his.colVideo')}</th>
+                <th className="text-left px-4 py-3">{tr('his.colPlatform')}</th>
+                <th className="text-left px-4 py-3">{tr('his.colSize')}</th>
+                <th className="text-left px-4 py-3">{tr('his.colStatus')}</th>
+                <th className="text-left px-4 py-3">{tr('his.colTime')}</th>
+                <th className="text-right px-4 py-3">{tr('his.colActions')}</th>
               </tr>
             </thead>
             <tbody>
               {loading && (
                 <tr>
                   <td colSpan={7} className="text-center py-12 text-slate-400">
-                    加载中...
+                    {tr('common.loading')}
                   </td>
                 </tr>
               )}
               {!loading && items.length === 0 && (
                 <tr>
                   <td colSpan={7} className="text-center py-12 text-slate-400">
-                    暂无记录
+                    {tr('his.empty')}
                   </td>
                 </tr>
               )}
@@ -334,8 +334,8 @@ export function History() {
                     <StatusBadge status={t.status} />
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
-                    <div>创建：{formatDate(t.createdAt)}</div>
-                    {t.completedAt && <div>完成：{formatDate(t.completedAt)}</div>}
+                    <div>{tr('his.createdLabel')}{formatDate(t.createdAt)}</div>
+                    {t.completedAt && <div>{tr('his.doneLabel')}{formatDate(t.completedAt)}</div>}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <button
@@ -405,52 +405,49 @@ export function History() {
       <Modal
         open={!!confirm}
         onClose={() => setConfirm(null)}
-        title="删除历史记录"
+        title={tr('his.delHistTitle')}
         footer={
           <>
             <button className="btn-secondary" onClick={() => setConfirm(null)}>
-              取消
+              {tr('common.cancel')}
             </button>
             <button
               className="btn-danger"
               onClick={() => confirm && handleRemove(confirm, false)}
             >
-              仅删除记录
+              {tr('his.delRecordOnly')}
             </button>
             <button
               className="btn-danger"
               onClick={() => confirm && handleRemove(confirm, true)}
             >
-              删除记录和文件
+              {tr('his.delRecordAndFile')}
             </button>
           </>
         }
       >
         <p className="text-sm">
-          确定要删除 "<strong>{confirm?.title}</strong>" 吗？
-        </p>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-          「仅删除记录」仅从历史中移除，<strong>不会</strong>影响实际视频文件。
+          {tr('his.delConfirm', { title: confirm?.title ?? '' })}
         </p>
       </Modal>
 
       <Modal
         open={!!bulkConfirm}
         onClose={() => setBulkConfirm(null)}
-        title="批量删除"
+        title={tr('his.bulkTitle')}
         footer={
           <>
             <button className="btn-secondary" onClick={() => setBulkConfirm(null)}>
-              取消
+              {tr('common.cancel')}
             </button>
             <button className="btn-danger" onClick={runBulkDelete}>
-              确认删除
+              {tr('his.bulkConfirm')}
             </button>
           </>
         }
       >
         <p className="text-sm">
-          确定要删除 <strong>{bulkConfirm?.label}</strong> 吗？此操作不可撤销。
+          {tr('his.bulkHint', { label: bulkConfirm?.label ?? '' })}
         </p>
         <label className="flex items-center gap-2 mt-3 text-sm cursor-pointer">
           <input
@@ -459,7 +456,7 @@ export function History() {
             checked={bulkDeleteFile}
             onChange={(e) => setBulkDeleteFile(e.target.checked)}
           />
-          同时删除已下载的视频文件
+          {tr('his.bulkWithFiles')}
         </label>
       </Modal>
     </div>

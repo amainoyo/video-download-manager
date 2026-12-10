@@ -1,15 +1,16 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useTheme } from '../hooks/useTheme';
+import { useI18n } from '../i18n';
 import { useEffect, useState } from 'react';
 import { ToastContainer } from './ToastContainer';
 import clsx from 'clsx';
 
 const navItems = [
-  { to: '/', label: '首页', icon: '🏠' },
-  { to: '/downloads', label: '下载任务', icon: '⬇️' },
-  { to: '/history', label: '下载历史', icon: '🕘' },
-  { to: '/dashboard', label: 'Dashboard', icon: '📊' },
-  { to: '/settings', label: '设置', icon: '⚙️' },
+  { to: '/', labelKey: 'nav.home', icon: '🏠' },
+  { to: '/downloads', labelKey: 'nav.downloads', icon: '⬇️' },
+  { to: '/history', labelKey: 'nav.history', icon: '🕘' },
+  { to: '/dashboard', labelKey: 'nav.dashboard', icon: '📊' },
+  { to: '/settings', labelKey: 'nav.settings', icon: '⚙️' },
 ];
 
 function ThemeIcon({ theme }: { theme: 'light' | 'dark' | 'system' }) {
@@ -20,6 +21,7 @@ function ThemeIcon({ theme }: { theme: 'light' | 'dark' | 'system' }) {
 
 export function Layout() {
   const { theme, setTheme } = useTheme();
+  const { t, lang, setLang } = useI18n();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -43,8 +45,8 @@ export function Layout() {
               ▶
             </div>
             <div>
-              <div className="font-semibold text-sm">视频下载管理器</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">v1.2.0</div>
+              <div className="font-semibold text-sm">{t('app.name')}</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">v1.3.0</div>
             </div>
           </div>
         </div>
@@ -65,11 +67,18 @@ export function Layout() {
               }
             >
               <span className="text-base">{item.icon}</span>
-              {item.label}
+              {t(item.labelKey)}
             </NavLink>
           ))}
         </nav>
-        <div className="px-3 py-3 border-t border-slate-200 dark:border-slate-800">
+        <div className="px-3 py-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
+          <button
+            onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
+            className="w-full btn-ghost justify-start"
+          >
+            <span>🌐</span>
+            <span className="text-sm">{lang === 'zh' ? 'English' : '中文'}</span>
+          </button>
           <button
             onClick={() => {
               const order: ('light' | 'dark' | 'system')[] = ['light', 'dark', 'system'];
@@ -103,7 +112,7 @@ export function Layout() {
               ☰
             </button>
             <h1 className="text-base sm:text-lg font-semibold truncate">
-              在线视频下载管理器
+              {t('app.name')}
             </h1>
             <div className="flex items-center gap-2">
               <a
